@@ -17,6 +17,7 @@ import asyncio
 import json
 from pathlib import Path
 import pytest
+import yaml
 from datetime import datetime
 from unittest.mock import MagicMock
 from opentelemetry import trace
@@ -43,17 +44,17 @@ if not hasattr(Thing, "individual_id"):
     type.__setattr__(Thing, "individual_id", property(lambda self: self.name))
 
 
-from tagoror.core.models import ExecutionSummary, TaskStatus, TaskOutcome, ExecutionMetrics
-from tagoror.core.pipeline.pipeline import Pipeline
-from tagoror.core.pipeline.orchestrator import EntityOrchestrator
-from tagoror.core.pipeline.evaluation.strategies.llm_auditor import LLMEntityAuditor
-from tagoror.core.pipeline.evaluation.strategies.majority_vote import ConsensusResolver
+from tagoror.core.audit_models import ExecutionSummary, TaskStatus, TaskOutcome, ExecutionMetrics
+from tagoror.core.audit.audit_service import OntologyAuditor as Pipeline
+from tagoror.core.audit.orchestrator import EntityDispatcher as EntityOrchestrator
+from tagoror.core.audit.auditors.strategies.llm_auditor import LLMEntityAuditor
+from tagoror.core.audit.auditors.strategies.majority_vote import ConsensusResolver
 from tagoror.core.prompt_manager import PromptManager
-from tagoror.core.pipeline import extractor as extractor_module
+from tagoror.core.audit import extractor as extractor_module
 from tagoror.serialization.serializers.turtle_serializer import TurtleSerializer
 from tagoror.llm.retry import RetryableLLMClient
 from tagoror.llm.config import RetryPolicyConfig, BackoffStrategy
-from tagoror.llm.models import LLMPayload, LLMResponse
+from tagoror.llm.llm_models import LLMPayload, LLMResponse
 from tagoror.exceptions import TransientNetworkException, LLMParseException
 
 
@@ -113,7 +114,6 @@ def prompt_manager(tmp_path):
     
     prompts_file = tmp_path / "prompts.yaml"
     with open(prompts_file, "w", encoding="utf-8") as f:
-        import yaml
         yaml.dump(prompts_content, f)
         
     return PromptManager(file_path=str(prompts_file))

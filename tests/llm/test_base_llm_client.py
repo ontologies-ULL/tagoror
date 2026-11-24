@@ -11,6 +11,9 @@ Covers:
 
 import pytest
 from unittest.mock import AsyncMock
+from tagoror.llm.base_llm_client import BaseLLMClient
+from tagoror.llm.llm_models import LLMPayload, LLMResponse
+from tagoror.llm.config import RetryPolicyConfig, BackoffStrategy
 
 
 # ---------------------------------------------------------------------------
@@ -23,8 +26,6 @@ def make_stub():
     Factory returning a minimal StubLLMClient.
     query is patched per-test with AsyncMock.
     """
-    from llm.base_llm_client import BaseLLMClient
-
     class StubLLMClient(BaseLLMClient):
         async def query(self, payload):
             raise NotImplementedError
@@ -34,19 +35,16 @@ def make_stub():
 
 @pytest.fixture
 def mock_payload():
-    from llm.models import LLMPayload
     return LLMPayload(user_prompt="Hello")
 
 
 @pytest.fixture
 def mock_response():
-    from llm.models import LLMResponse
     return LLMResponse(raw_content="ok", tokens_consumed=10, duration_ms=100, cost=0.001)
 
 
 @pytest.fixture
 def fixed_config():
-    from llm.config import RetryPolicyConfig, BackoffStrategy
     return RetryPolicyConfig(
         max_retries=3,
         delay_between_retries=2,
@@ -56,7 +54,6 @@ def fixed_config():
 
 @pytest.fixture
 def exponential_config():
-    from llm.config import RetryPolicyConfig, BackoffStrategy
     return RetryPolicyConfig(
         max_retries=3,
         delay_between_retries=2,
@@ -66,7 +63,6 @@ def exponential_config():
 
 @pytest.fixture
 def jitter_config():
-    from llm.config import RetryPolicyConfig, BackoffStrategy
     return RetryPolicyConfig(
         max_retries=2,
         delay_between_retries=3,
@@ -82,14 +78,11 @@ class TestAbstractContract:
 
     def test_cannot_instantiate_base_directly(self):
         """Instantiating BaseLLMClient without implementing query must raise TypeError."""
-        from llm.base_llm_client import BaseLLMClient
         with pytest.raises(TypeError):
             BaseLLMClient()
 
     def test_subclass_without_query_raises_type_error(self):
         """A subclass that omits query must also raise TypeError on instantiation."""
-        from llm.base_llm_client import BaseLLMClient
-
         class IncompleteClient(BaseLLMClient):
             pass
 

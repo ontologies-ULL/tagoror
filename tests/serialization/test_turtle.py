@@ -48,6 +48,7 @@ testing behavior that doesn't exist in the class.
 import pytest
 from unittest.mock import MagicMock
 from opentelemetry.trace import StatusCode
+from tagoror.serialization.serializers.turtle_serializer import TurtleSerializer
 
 
 # ---------------------------------------------------------------------------
@@ -71,7 +72,6 @@ def mock_tracer(mock_span):
 
 @pytest.fixture
 def serializer(mock_tracer):
-    from serialization.serializers.turtle_serializer import TurtleSerializer
     return TurtleSerializer(tracer=mock_tracer)
 
 
@@ -98,7 +98,6 @@ def mock_individual():
 class TestInit:
 
     def test_tracer_is_stored(self, mock_tracer):
-        from serialization.serializers.turtle_serializer import TurtleSerializer
         instance = TurtleSerializer(tracer=mock_tracer)
         assert instance.tracer is mock_tracer
 
@@ -113,7 +112,7 @@ class TestProcessOntology:
         mock_graph = MagicMock()
         mock_graph.serialize.return_value = "@prefix ex: <http://example.org/> .\nex:Thing a owl:Class ."
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=mock_graph,
         )
         result = serializer.process_ontology(mock_ontology)
@@ -121,7 +120,7 @@ class TestProcessOntology:
 
     def test_as_rdflib_graph_called_with_ontology(self, serializer, mock_ontology, mocker):
         mock_as_rdflib = mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=MagicMock(),
         )
         serializer.process_ontology(mock_ontology)
@@ -130,7 +129,7 @@ class TestProcessOntology:
     def test_graph_serialize_called_with_turtle_format(self, serializer, mock_ontology, mocker):
         mock_graph = MagicMock()
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=mock_graph,
         )
         serializer.process_ontology(mock_ontology)
@@ -138,7 +137,7 @@ class TestProcessOntology:
 
     def test_span_attributes_set(self, serializer, mock_ontology, mock_span, mocker):
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=MagicMock(),
         )
         serializer.process_ontology(mock_ontology)
@@ -148,7 +147,7 @@ class TestProcessOntology:
 
     def test_span_status_set_to_ok(self, serializer, mock_ontology, mock_span, mocker):
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=MagicMock(),
         )
         serializer.process_ontology(mock_ontology)
@@ -165,7 +164,7 @@ class TestProcessOntologyExtreme:
     def test_reraises_exception_from_as_rdflib_graph(self, serializer, mock_ontology, mocker):
         """If fetching the rdflib graph blows up, the original exception must propagate."""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             side_effect=RuntimeError("owlready2 world is corrupted"),
         )
         with pytest.raises(RuntimeError, match="owlready2 world is corrupted"):
@@ -176,7 +175,7 @@ class TestProcessOntologyExtreme:
         mock_graph = MagicMock()
         mock_graph.serialize.side_effect = ValueError("unsupported rdflib plugin")
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=mock_graph,
         )
         with pytest.raises(ValueError, match="unsupported rdflib plugin"):
@@ -185,7 +184,7 @@ class TestProcessOntologyExtreme:
     def test_span_status_error_with_description_on_failure(self, serializer, mock_ontology, mock_span, mocker):
         """Span status must be ERROR and description must contain the error message."""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             side_effect=RuntimeError("boom"),
         )
         with pytest.raises(RuntimeError):
@@ -201,7 +200,7 @@ class TestProcessOntologyExtreme:
         ontology.base_iri = ""
         ontology.name = ""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=MagicMock(),
         )
         serializer.process_ontology(ontology)
@@ -214,7 +213,7 @@ class TestProcessOntologyExtreme:
         mock_graph = MagicMock()
         mock_graph.serialize.return_value = ""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=mock_graph,
         )
         result = serializer.process_ontology(mock_ontology)
@@ -235,21 +234,21 @@ class TestProcessIndividual:
         """
         mock_subject_uriref = MagicMock(name="subject_uriref")
         mock_uriref_cls = mocker.patch(
-            "serialization.serializers.turtle_serializer.URIRef",
+            "tagoror.serialization.serializers.turtle_serializer.URIRef",
             return_value=mock_subject_uriref,
         )
 
         mock_full_graph = MagicMock()
         mock_full_graph.triples.return_value = triples if triples is not None else []
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=mock_full_graph,
         )
 
         mock_individual_graph = MagicMock()
         mock_individual_graph.serialize.return_value = "@prefix ex: <http://example.org/> .\nex:MyIndividual a owl:Thing ."
         mock_graph_cls = mocker.patch(
-            "serialization.serializers.turtle_serializer.Graph",
+            "tagoror.serialization.serializers.turtle_serializer.Graph",
             return_value=mock_individual_graph,
         )
 
@@ -268,15 +267,15 @@ class TestProcessIndividual:
     def test_as_rdflib_graph_called_with_no_arguments(self, serializer, mock_individual, mocker):
         """process_individual must fetch the WHOLE world graph (no ontology filter)."""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.URIRef",
+            "tagoror.serialization.serializers.turtle_serializer.URIRef",
             return_value=MagicMock(),
         )
         mock_as_rdflib = mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=MagicMock(triples=MagicMock(return_value=[])),
         )
         mocker.patch(
-            "serialization.serializers.turtle_serializer.Graph",
+            "tagoror.serialization.serializers.turtle_serializer.Graph",
             return_value=MagicMock(),
         )
         serializer.process_individual(mock_individual)
@@ -321,7 +320,7 @@ class TestProcessIndividualExtreme:
     def test_reraises_exception_when_uriref_construction_fails(self, serializer, mock_individual, mocker):
         """A malformed IRI causing URIRef(...) to raise must propagate unchanged."""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.URIRef",
+            "tagoror.serialization.serializers.turtle_serializer.URIRef",
             side_effect=ValueError("Invalid IRI syntax"),
         )
         with pytest.raises(ValueError, match="Invalid IRI syntax"):
@@ -330,13 +329,13 @@ class TestProcessIndividualExtreme:
     def test_reraises_exception_from_full_graph_triples(self, serializer, mock_individual, mocker):
         """If iterating the world graph's triples blows up, propagate unchanged."""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.URIRef",
+            "tagoror.serialization.serializers.turtle_serializer.URIRef",
             return_value=MagicMock(),
         )
         mock_full_graph = MagicMock()
         mock_full_graph.triples.side_effect = RuntimeError("graph store closed")
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=mock_full_graph,
         )
         with pytest.raises(RuntimeError, match="graph store closed"):
@@ -345,17 +344,17 @@ class TestProcessIndividualExtreme:
     def test_reraises_exception_from_individual_graph_serialize(self, serializer, mock_individual, mocker):
         """If the final serialize() call blows up, propagate unchanged."""
         mocker.patch(
-            "serialization.serializers.turtle_serializer.URIRef",
+            "tagoror.serialization.serializers.turtle_serializer.URIRef",
             return_value=MagicMock(),
         )
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=MagicMock(triples=MagicMock(return_value=[])),
         )
         mock_individual_graph = MagicMock()
         mock_individual_graph.serialize.side_effect = ValueError("cannot serialize disconnected node")
         mocker.patch(
-            "serialization.serializers.turtle_serializer.Graph",
+            "tagoror.serialization.serializers.turtle_serializer.Graph",
             return_value=mock_individual_graph,
         )
         with pytest.raises(ValueError, match="cannot serialize disconnected node"):
@@ -363,7 +362,7 @@ class TestProcessIndividualExtreme:
 
     def test_span_status_error_with_description_on_failure(self, serializer, mock_individual, mock_span, mocker):
         mocker.patch(
-            "serialization.serializers.turtle_serializer.URIRef",
+            "tagoror.serialization.serializers.turtle_serializer.URIRef",
             side_effect=RuntimeError("boom"),
         )
         with pytest.raises(RuntimeError):
@@ -410,21 +409,21 @@ class TestProcessIndividualExtreme:
     def _patch_common_static(mocker, triples=None):
         mock_subject_uriref = MagicMock(name="subject_uriref")
         mock_uriref_cls = mocker.patch(
-            "serialization.serializers.turtle_serializer.URIRef",
+            "tagoror.serialization.serializers.turtle_serializer.URIRef",
             return_value=mock_subject_uriref,
         )
 
         mock_full_graph = MagicMock()
         mock_full_graph.triples.return_value = triples if triples is not None else []
         mocker.patch(
-            "serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
+            "tagoror.serialization.serializers.turtle_serializer.default_world.as_rdflib_graph",
             return_value=mock_full_graph,
         )
 
         mock_individual_graph = MagicMock()
         mock_individual_graph.serialize.return_value = "@prefix ex: <http://example.org/> .\nex:Individual a owl:Thing ."
         mock_graph_cls = mocker.patch(
-            "serialization.serializers.turtle_serializer.Graph",
+            "tagoror.serialization.serializers.turtle_serializer.Graph",
             return_value=mock_individual_graph,
         )
 

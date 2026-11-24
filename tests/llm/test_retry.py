@@ -33,7 +33,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from tagoror.llm.config import RetryPolicyConfig, BackoffStrategy
 from tagoror.exceptions import TransientNetworkException, LLMParseException
-from tagoror.llm.models import LLMPayload, LLMResponse
+from tagoror.llm.llm_models import LLMPayload, LLMResponse
 from tagoror.llm.retry import RetryableLLMClient
 
 
@@ -160,7 +160,7 @@ class TestRetryPolicyHappyPath:
     @pytest.mark.asyncio
     async def test_no_sleep_on_immediate_success(self, retry_fixed, mock_llm_client, mock_response, mock_payload, mocker):
         """asyncio.sleep must NOT be called when the first attempt succeeds."""
-        mock_sleep = mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mock_sleep = mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.return_value = mock_response
         await retry_fixed.query(mock_payload)
         mock_sleep.assert_not_called()
@@ -182,7 +182,7 @@ class TestRetryOnTransientNetworkException:
     @pytest.mark.asyncio
     async def test_retries_and_succeeds(self, retry_fixed, mock_llm_client, mock_response, mock_payload, mocker):
         """Must retry after TransientNetworkException and return the response on recovery."""
-        mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = [TransientNetworkException("timeout"), mock_response]
         result = await retry_fixed.query(mock_payload)
         assert result is mock_response
@@ -191,7 +191,7 @@ class TestRetryOnTransientNetworkException:
     @pytest.mark.asyncio
     async def test_raises_after_all_retries_exhausted(self, retry_fixed, mock_llm_client, fixed_config, mock_payload, mocker):
         """Must raise TransientNetworkException after exhausting max_retries attempts."""
-        mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = TransientNetworkException("persistent")
         with pytest.raises(TransientNetworkException):
             await retry_fixed.query(mock_payload)
@@ -200,7 +200,7 @@ class TestRetryOnTransientNetworkException:
     @pytest.mark.asyncio
     async def test_sleep_called_between_retries(self, retry_fixed, mock_llm_client, mock_response, mock_payload, mocker):
         """Sleep must be called after a TransientNetworkException before the next attempt."""
-        mock_sleep = mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mock_sleep = mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = [TransientNetworkException("fail"), mock_response]
         await retry_fixed.query(mock_payload)
         mock_sleep.assert_called_once()
@@ -215,7 +215,7 @@ class TestRetryOnLLMParseException:
     @pytest.mark.asyncio
     async def test_retries_and_succeeds(self, retry_fixed, mock_llm_client, mock_response, mock_payload, mocker):
         """Must retry after LLMParseException and return the response on recovery."""
-        mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = [LLMParseException("bad json"), mock_response]
         result = await retry_fixed.query(mock_payload)
         assert result is mock_response
@@ -224,7 +224,7 @@ class TestRetryOnLLMParseException:
     @pytest.mark.asyncio
     async def test_raises_after_all_retries_exhausted(self, retry_fixed, mock_llm_client, fixed_config, mock_payload, mocker):
         """Must raise LLMParseException after exhausting max_retries attempts."""
-        mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = LLMParseException("keeps failing")
         with pytest.raises(LLMParseException):
             await retry_fixed.query(mock_payload)
@@ -243,7 +243,7 @@ class TestNonRetryableExceptions:
         Exceptions that are not TransientNetworkException or LLMParseException
         must propagate immediately without any retry attempt.
         """
-        mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = ValueError("not retryable")
         with pytest.raises(ValueError, match="not retryable"):
             await retry_fixed.query(mock_payload)
@@ -251,7 +251,7 @@ class TestNonRetryableExceptions:
     @pytest.mark.asyncio
     async def test_non_retryable_exception_called_only_once(self, retry_fixed, mock_llm_client, mock_payload, mocker):
         """Client must be called exactly once when a non-retryable exception is raised."""
-        mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = RuntimeError("fatal")
         with pytest.raises(RuntimeError):
             await retry_fixed.query(mock_payload)
@@ -260,7 +260,7 @@ class TestNonRetryableExceptions:
     @pytest.mark.asyncio
     async def test_no_sleep_on_non_retryable_exception(self, retry_fixed, mock_llm_client, mock_payload, mocker):
         """Sleep must NOT be called when a non-retryable exception is raised."""
-        mock_sleep = mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mock_sleep = mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = ConnectionAbortedError("fatal")
         with pytest.raises(ConnectionAbortedError):
             await retry_fixed.query(mock_payload)
@@ -279,7 +279,7 @@ class TestSleepBoundary:
         Sleep must be called exactly max_retries-1 times.
         There is no sleep after the last attempt since there is nothing left to wait for.
         """
-        mock_sleep = mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mock_sleep = mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = TransientNetworkException("always fails")
         with pytest.raises(TransientNetworkException):
             await retry_fixed.query(mock_payload)
@@ -297,7 +297,7 @@ class TestRetryCountBoundary:
     async def test_max_retries_one_raises_with_no_sleep(self, mock_llm_client, mock_payload, mocker):
         """With max_retries=1 a single failure must raise immediately with no sleep."""
         config = RetryPolicyConfig(max_retries=1, delay_between_retries=1, backoff_strategy=BackoffStrategy.FIXED)
-        mock_sleep = mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mock_sleep = mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = TransientNetworkException("fail")
 
         policy = RetryableLLMClient(llm_client=mock_llm_client, config=config)
@@ -312,7 +312,7 @@ class TestRetryCountBoundary:
         """With max_retries=3 a response on the third attempt must be returned."""
 
         config = RetryPolicyConfig(max_retries=3, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
-        mocker.patch("llm.retry.sleep", new=AsyncMock())
+        mocker.patch("tagoror.llm.retry.asyncio.sleep", new=AsyncMock())
         mock_llm_client.query.side_effect = [
             TransientNetworkException("fail 1"),
             TransientNetworkException("fail 2"),

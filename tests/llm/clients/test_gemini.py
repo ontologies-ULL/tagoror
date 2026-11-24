@@ -40,7 +40,14 @@ original exception unchanged.
 import pytest
 import time
 from unittest.mock import AsyncMock, MagicMock
-from tagoror.llm.models import LLMPayload
+from google.genai import errors
+from opentelemetry import trace, metrics
+from opentelemetry._logs._internal import LogRecord, SeverityNumber
+from opentelemetry.trace import StatusCode
+from pydantic import ValidationError
+
+from tagoror.llm.clients.gemini import GeminiClient
+from tagoror.llm.llm_models import LLMPayload
 
 
 # ---------------------------------------------------------------------------
@@ -103,7 +110,6 @@ def patch_all(mocker):
 
 @pytest.fixture
 def client(patch_all):
-    from llm.clients.gemini import GeminiClient
     return GeminiClient(api_key="fake-key")
 
 
@@ -148,7 +154,6 @@ def make_api_error(code: int, message: str):
     it directly. We create a plain subclass that bypasses the parent __init__
     while still satisfying isinstance(..., errors.APIError).
     """
-    from google.genai import errors
 
     class FakeAPIError(errors.APIError):
         """Minimal subclass that bypasses the response_json requirement."""
@@ -169,26 +174,21 @@ class TestInit:
 
     def test_genai_client_created_with_api_key(self, patch_all):
         """genai.Client must be instantiated with the provided api_key."""
-        from llm.clients.gemini import GeminiClient
         GeminiClient(api_key="my-key")
         patch_all.client_cls.assert_called_once_with(api_key="my-key")
 
     def test_three_counters_created(self, patch_all):
         """meter.create_counter must be called exactly 3 times (requests, tokens, cost)."""
-        from llm.clients.gemini import GeminiClient
         GeminiClient(api_key="x")
         assert patch_all.meter.create_counter.call_count == 3
 
     def test_one_histogram_created(self, patch_all):
         """meter.create_histogram must be called exactly once (duration)."""
-        from llm.clients.gemini import GeminiClient
         GeminiClient(api_key="x")
         assert patch_all.meter.create_histogram.call_count == 1
 
     def test_tracer_and_meter_created(self, patch_all):
         """get_tracer and get_meter must be called during __init__."""
-        from opentelemetry import trace, metrics
-        from llm.clients.gemini import GeminiClient
         GeminiClient(api_key="x")
         assert trace.get_tracer.called
         assert metrics.get_meter.called
@@ -298,7 +298,6 @@ class TestEmitLog:
 
     def test_info_uppercase_emits_info_severity(self, client, mocker):
         """'INFO' (uppercase) must produce SeverityNumber.INFO."""
-        from opentelemetry._logs._internal import SeverityNumber
         captured = []
         original_record = __import__(
             "opentelemetry._logs._internal", fromlist=["LogRecord"]
@@ -309,14 +308,13 @@ class TestEmitLog:
             captured.append(obj)
             return obj
 
-        mocker.patch("llm.clients.gemini.LogRecord", side_effect=capture_record)
+        mocker.patch("tagoror.llm.base_llm_client.LogRecord", side_effect=capture_record)
         client._emit_log("INFO", "test message")
         assert len(captured) == 1
         assert captured[0].severity_number == SeverityNumber.INFO
 
     def test_error_emits_error_severity(self, client, mocker):
         """'ERROR' must produce SeverityNumber.ERROR."""
-        from opentelemetry._logs._internal import SeverityNumber
         captured = []
         original_record = __import__(
             "opentelemetry._logs._internal", fromlist=["LogRecord"]
@@ -327,7 +325,7 @@ class TestEmitLog:
             captured.append(obj)
             return obj
 
-        mocker.patch("llm.clients.gemini.LogRecord", side_effect=capture_record)
+        mocker.patch("tagoror.llm.base_llm_client.LogRecord", side_effect=capture_record)
         client._emit_log("ERROR", "something failed")
         assert captured[0].severity_number == SeverityNumber.ERROR
 
@@ -343,13 +341,13 @@ class TestEmitLog:
             captured.append(obj)
             return obj
 
-        mocker.patch("llm.clients.gemini.LogRecord", side_effect=capture_record)
+        mocker.patch("tagoror.llm.base_llm_client.LogRecord", side_effect=capture_record)
         client._emit_log("INFO", "my specific message")
         assert "my specific message" in captured[0].body
 
     def test_emit_is_called_on_logger(self, client, mocker):
         """_logger.emit must be called once per _emit_log call."""
-        mocker.patch("llm.clients.gemini.LogRecord", return_value=MagicMock())
+        mocker.patch("tagoror.llm.base_llm_client.LogRecord", return_value=MagicMock())
         mock_emit = mocker.patch.object(client, "_logger")
         client._emit_log("INFO", "hello")
         mock_emit.emit.assert_called_once()
@@ -362,7 +360,6 @@ class TestEmitLog:
         severity instead of INFO.
         Fix: change the call in gemini.py to _emit_log("INFO", ...).
         """
-        from opentelemetry._logs._internal import SeverityNumber
         captured = []
         original_record = __import__(
             "opentelemetry._logs._internal", fromlist=["LogRecord"]
@@ -373,7 +370,7 @@ class TestEmitLog:
             captured.append(obj)
             return obj
 
-        mocker.patch("llm.clients.gemini.LogRecord", side_effect=capture_record)
+        mocker.patch("tagoror.llm.base_llm_client.LogRecord", side_effect=capture_record)
         client._emit_log("info", "this should be INFO but is actually ERROR")
         # Documents the bug: lowercase produces ERROR, not INFO
         assert captured[0].severity_number == SeverityNumber.ERROR
@@ -404,7 +401,6 @@ class TestMapToDomainResponse:
 
     def test_span_status_set_to_ok(self, client, raw_response, patch_all):
         """Span status must be OK after successful mapping."""
-        from opentelemetry.trace import StatusCode
         client._map_to_domain_response(raw_response, time.time(), patch_all.span, "gemini-2.0-flash")
         status_arg = patch_all.span.set_status.call_args[0][0]
         assert status_arg.status_code == StatusCode.OK
@@ -451,7 +447,6 @@ class TestHandleError:
 
     def test_span_status_set_to_error(self, client, patch_all):
         """Span status must be ERROR after handling any error."""
-        from opentelemetry.trace import StatusCode
         err = make_api_error(500, "internal error")
         with pytest.raises(Exception):
             client._handle_error(err, patch_all.span, "Gemini API error")
@@ -537,7 +532,6 @@ class TestQuery:
     async def test_api_error_propagates_unchanged(self, client, payload, mocker):
         """errors.APIError raised during the call must propagate unchanged
         via _handle_error(..., "Gemini API error")."""
-        from google.genai import errors
         err = make_api_error(429, "rate limit")
         mocker.patch.object(client, "_build_generation_config", return_value=MagicMock())
         mocker.patch.object(client, "_execute_network_call", new=AsyncMock(side_effect=err))
@@ -548,7 +542,6 @@ class TestQuery:
     async def test_validation_error_propagates_unchanged(self, client, payload, mocker):
         """pydantic ValidationError raised during mapping must propagate
         unchanged via _handle_error(..., "Response validation error")."""
-        from pydantic import ValidationError
         mocker.patch.object(client, "_build_generation_config", return_value=MagicMock())
         mocker.patch.object(client, "_execute_network_call", new=AsyncMock(return_value=MagicMock()))
         mocker.patch.object(client, "_map_to_domain_response", side_effect=ValidationError.from_exception_data("LLMResponse", []))
@@ -573,7 +566,6 @@ class TestQuery:
         broken behaviour.
         Fix: change _emit_log("info", ...) to _emit_log("INFO", ...) in gemini.py.
         """
-        from opentelemetry._logs._internal import SeverityNumber
         captured = []
         original_record = __import__(
             "opentelemetry._logs._internal", fromlist=["LogRecord"]
@@ -584,7 +576,7 @@ class TestQuery:
             captured.append(obj)
             return obj
 
-        mocker.patch("llm.clients.gemini.LogRecord", side_effect=capture_record)
+        mocker.patch("tagoror.llm.base_llm_client.LogRecord", side_effect=capture_record)
         mocker.patch.object(client, "_build_generation_config", return_value=MagicMock())
         mocker.patch.object(client, "_execute_network_call", new=AsyncMock(return_value=raw_response))
         await client.query(payload)
