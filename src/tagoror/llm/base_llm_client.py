@@ -8,8 +8,7 @@ from opentelemetry._logs import get_logger
 from opentelemetry._logs._internal import LogRecord, SeverityNumber
 from pydantic import ValidationError
 
-from tagoror.llm.model_catalog import ModelProfile
-from tagoror.llm.models import LLMPayload, LLMResponse
+from tagoror.llm.llm_models import LLMPayload, LLMResponse, ModelProfile
 
 
 class BaseLLMClient(ABC):
@@ -19,10 +18,16 @@ class BaseLLMClient(ABC):
 
     _PROMPT_TOKEN_KEYS = ("prompt_tokens", "input_tokens", "prompt_token_count")
     _COMPLETION_TOKEN_KEYS = ("completion_tokens", "output_tokens", "candidates_token_count")
+    provider: str
 
     def __init__(self, profile: ModelProfile):
         self.profile = profile
-        self.provider_name = profile.provider.value
+        if profile.provider != self.provider:
+            raise ValueError(
+                f"{type(self).__name__} handles provider '{self.provider}', "
+                f"not '{profile.provider}'."
+            )
+        self.provider_name = self.provider
         self.model_name = profile.model_name
         self.cost_per_m_in = profile.price_in_per_m
         self.cost_per_m_out = profile.price_out_per_m
@@ -52,6 +57,12 @@ class BaseLLMClient(ABC):
             unit="USD",
         )
 
+    async def __aenter__(self) -> "BaseLLMClient":
+        return self
+
+    async def __aexit__(self, exc_type, exc_value, traceback) -> None:
+        return None
+
     @property
     @abstractmethod
     def client(self) -> Any:
@@ -65,9 +76,9 @@ class BaseLLMClient(ABC):
             Execute the query lifecycle, record metrics, and trace the operation.
         """
         with self._tracer.start_as_current_span(f"{self.provider_name}.query") as span:
-            span.set_attribute("llm.model", payload.model_name)
+            span.set_attribute("llm.model", self.model_name)
             start_time = time.time()
-            self._request_counter.add(1, {"model": payload.model_name})
+            self._request_counter.add(1, {"model": self.model_name})
 
             messages = []
             if payload.system_prompt:
@@ -75,17 +86,19 @@ class BaseLLMClient(ABC):
             messages.append({"role": "user", "content": payload.user_prompt})
 
             kwargs: dict[str, Any] = {
-                "model": payload.model_name,
+                "model": self.model_name,
                 "messages": messages,
                 "temperature": payload.temperature,
                 "response_model": payload.response_model,
                 "max_retries": 2,
                 "strict": False,
             }
+            if payload.ttl is not None and self.provider_name == "local_studio":
+                kwargs["extra_body"] = {"ttl": payload.ttl}
 
             try:
                 parsed, raw_response = await self.client.chat.completions.create_with_completion(**kwargs)
-                return self._build_domain_response(raw_response, parsed, start_time, span, payload.model_name)
+                return self._build_domain_response(raw_response, parsed, start_time, span)
             except ValidationError as error:
                 self._handle_error(error, span, "Instructor validation error")
             except Exception as error:
@@ -116,7 +129,11 @@ class BaseLLMClient(ABC):
         return prompt_tokens, completion_tokens
 
     def _build_domain_response(
-        self, raw_response: Any, parsed: Any, start_time: float, span, model_name: str
+        self,
+        raw_response: Any,
+        parsed: Any,
+        start_time: float,
+        span,
     ) -> LLMResponse:
         """
             Map raw and parsed outputs into a domain LLMResponse with telemetry data.
@@ -127,15 +144,21 @@ class BaseLLMClient(ABC):
 
         cost = ((in_tokens / 1_000_000) * self.cost_per_m_in) + ((out_tokens / 1_000_000) * self.cost_per_m_out)
 
-        self._duration_histogram.record(duration_ms, {"model": model_name})
-        self._token_counter.add(total_tokens, {"model": model_name})
-        self._cost_counter.add(cost, {"model": model_name})
+        self._duration_histogram.record(duration_ms, {"model": self.model_name})
+        self._token_counter.add(total_tokens, {"model": self.model_name})
+        self._cost_counter.add(cost, {"model": self.model_name})
 
         span.set_attribute("llm.tokens_consumed", total_tokens)
+        span.set_attribute("llm.duration_ms", duration_ms)
+        span.set_attribute("llm.tokens_in", in_tokens)
+        span.set_attribute("llm.tokens_out", out_tokens)
         span.set_attribute("llm.cost_usd", cost)
+        span.set_attribute("llm.cost_per_m_in_usd", self.cost_per_m_in * (in_tokens / 1_000_000))
+        span.set_attribute("llm.cost_per_m_out_usd", self.cost_per_m_out * (out_tokens / 1_000_000))
         span.set_status(Status(StatusCode.OK))
 
         raw_text = getattr(raw_response, "text", None) or str(raw_response)
+        span.set_attribute("llm.response.raw", raw_text)
 
         return LLMResponse(
             raw_content=raw_text,

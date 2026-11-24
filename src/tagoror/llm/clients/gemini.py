@@ -1,12 +1,15 @@
 import instructor
 from google import genai
 from tagoror.llm.base_llm_client import BaseLLMClient
+from tagoror.llm.llm_models import ModelProfile
 
 
 class GeminiClient(BaseLLMClient):
     """
         Google Gemini adapter wrapping Google GenAI SDK.
     """
+
+    provider = "gemini"
 
     def __init__(self, profile: ModelProfile, api_key: str):
         super().__init__(profile)
