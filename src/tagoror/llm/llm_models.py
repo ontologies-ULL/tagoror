@@ -39,6 +39,9 @@ class LLMPayload(BaseModel):
     allow_web_search: bool = False
     cache_name: str | None = None
     ttl: int | None = None
+    task_id: str | None = None
+    evaluation_id: str | None = None
+    expected_status: TaskStatus | None = None
 
 class LLMResponse(BaseModel):
     raw_content: str | None = None
@@ -47,7 +50,16 @@ class LLMResponse(BaseModel):
     duration_ms: int
     cost: float
 
- 
+class LLMProviderResult(BaseModel):
+    """Unnormalized provider output returned to the shared client lifecycle."""
+
+    raw_response: Any
+    parsed: BaseModel
+    content: str | None = None
+    original_content: str | None = None
+    reasoning_content: str | None = None
+
+
 class ModelProfile(BaseModel):
     """Everything the system needs to know about ONE concrete model. Prices are USD per million tokens."""
     model_config = ConfigDict(frozen=True)
