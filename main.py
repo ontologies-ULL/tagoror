@@ -3,38 +3,38 @@ Main entry point for Ontology Validation.
 Includes interactive CLI mode and real-time visual feedback (Async Spinner).
 """
 
-import os
-import sys
-import json
-import asyncio
 import argparse
+import asyncio
+import json
+import sys
 import time
-from pathlib import Path
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
 from owlready2 import Thing, World
 
-    load_dotenv()
-except ImportError:
-    print("[ERROR] Missing 'python-dotenv' library.")
-    sys.exit(1)
+from tagoror.analyzer.analyzer import Analyzer
+from tagoror.environment import environment
+
+environment.load()
 
 # OpenTelemetry
-from opentelemetry import trace
-from opentelemetry.sdk.trace import TracerProvider, ReadableSpan
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor, ConsoleSpanExporter
-
-from tagoror.core.pipeline.pipeline import Pipeline
-from tagoror.core.pipeline.orchestrator import EntityOrchestrator
-from tagoror.core.pipeline.evaluation.strategies.llm_auditor import LLMEntityAuditor
-from tagoror.core.pipeline.evaluation.strategies.majority_vote import ConsensusResolver
-from tagoror.core.prompt_manager import PromptManager
-from tagoror.serialization.serializers.turtle_serializer import TurtleSerializer 
-from tagoror.llm.clients.gemini import GeminiClient 
-from tagoror.llm.retry import RetryableLLMClient
-from tagoror.llm.config import RetryPolicyConfig, BackoffStrategy
 from aiolimiter import AsyncLimiter
+from opentelemetry import trace
+
+from tagoror.core.audit.audit_service import OntologyAuditor
+from tagoror.core.audit.auditors.strategies.llm_auditor import LLMEntityAuditor
+from tagoror.core.audit.auditors.strategies.majority_vote import ConsensusResolver
+from tagoror.core.audit.orchestrator import EntityDispatcher
+from tagoror.core.prompt_manager import PromptManager
+from tagoror.llm.clients.gemini import GeminiClient
+from tagoror.llm.config import BackoffStrategy, RetryPolicyConfig
+from tagoror.llm.llm_models import ModelProfile
+from tagoror.llm.retry import RetryableLLMClient
+from tagoror.serialization.serializers.turtle_serializer import TurtleSerializer
+from tagoror.telemetry.telemetry_persistence import configure_telemetry_persistence
+from tagoror.hallucinations_reader import HallucinationReader
 
 # =====================================================================
 # 1. VISUAL COMPONENTS & STATE TRACKING (UI & Tracking)
@@ -122,7 +122,6 @@ def run_interactive_menu() -> dict:
 
 
 def patch_owlready2():
-    from owlready2 import Thing, World
     if not hasattr(Thing, "individual_id"):
         type.__setattr__(Thing, "individual_id", property(lambda self: self.name))
     if not hasattr(World.as_rdflib_graph, "_is_patched"):
@@ -131,45 +130,6 @@ def patch_owlready2():
             return original_as_rdflib_graph(self)
         patched_as_rdflib_graph._is_patched = True
         World.as_rdflib_graph = patched_as_rdflib_graph
-
-
-def setup_telemetry(logs_dir: Path):
-    readable_dir = logs_dir / "readable"
-    detailed_dir = logs_dir / "detailed"
-    readable_dir.mkdir(parents=True, exist_ok=True)
-    detailed_dir.mkdir(parents=True, exist_ok=True)
-    
-    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-    provider = TracerProvider()
-    
-    detailed_file = open(detailed_dir / f"telemetry_detailed_{ts}.json", "w", encoding="utf-8")
-    provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter(out=detailed_file)))
-    
-    # ---------------------------------------------------------
-    # EL NUEVO FORMATEADOR: EXTRAE Y MUESTRA LA EXCEPCIÓN
-    # ---------------------------------------------------------
-    def _human_formatter(span: ReadableSpan) -> str:
-        dur = ((span.end_time or 0) - (span.start_time or 0)) / 1e6
-        status = "🛑" if span.status.status_code.name == "ERROR" else "✅"
-        out = f"[{span.status.status_code.name}] {status} Span: '{span.name}' | Duration: {dur:.2f}ms\n"
-        
-        if span.status.status_code.name == "ERROR":
-            if span.status.description:
-                out += f"    👉 Description: {span.status.description}\n"
-            if span.events:
-                for event in span.events:
-                    if event.attributes and "exception.type" in event.attributes:
-                        exc_type = event.attributes.get("exception.type", "UnknownException")
-                        exc_msg = event.attributes.get("exception.message", "No message provided")
-                        stack = event.attributes.get("exception.stacktrace", "")
-                        out += f"    🔥 Exception ({exc_type}): {exc_msg}\n"
-                        if stack:
-                            out += f"    📜 StackTrace:\n{stack}\n"
-        return out
-        
-    readable_file = open(readable_dir / f"telemetry_readable_{ts}.log", "w", encoding="utf-8")
-    provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter(out=readable_file, formatter=_human_formatter)))
-    trace.set_tracer_provider(provider)
 
 
 def save_results(ontology_name: str, model_name: str, results: list, out_dir: Path):
@@ -187,6 +147,7 @@ def save_results(ontology_name: str, model_name: str, results: list, out_dir: Pa
 # =====================================================================
 
 async def run_batch(config: dict, api_key: str | None = None):
+    api_key = api_key or environment.gemini_api_key
     if not api_key:
         print("❌ ERROR: api key environment variable is missing in .env")
         sys.exit(1)
@@ -201,14 +162,18 @@ async def run_batch(config: dict, api_key: str | None = None):
         print(f"⚠️  No .rdf files found in {target_dir}")
         sys.exit(0)
 
-    base_llm = GeminiClient(api_key=api_key)
+    profile = ModelProfile(
+        provider=GeminiClient.provider,
+        model_name=config["model_name"],
+        price_in_per_m=0.0,
+        price_out_per_m=0.0,
+        requests_per_minute=config["rate_limit"],
+        pricing_source="not provided",
+    )
+    base_llm = GeminiClient(profile, api_key=api_key)
     llm_client = RetryableLLMClient(base_llm, RetryPolicyConfig(max_retries=3, delay_between_retries=1.0, backoff_strategy=BackoffStrategy.EXPONENTIAL))
-    
-    try:
-        serializer_instance = TurtleSerializer(tracer=trace.get_tracer(__name__))
-    except TypeError:
-        serializer_instance = TurtleSerializer()
 
+    serializer_instance = TurtleSerializer(tracer=trace.get_tracer(__name__))
     auditor = LLMEntityAuditor(
         model=llm_client,
         prompt_manager=PromptManager(file_path=str(config["prompts_path"])),
@@ -220,7 +185,7 @@ async def run_batch(config: dict, api_key: str | None = None):
         model_name=config["model_name"]
     )
     
-    pipeline = Pipeline(orchestrator=EntityOrchestrator(strategy=auditor))
+    pipeline = OntologyAuditor(orchestrator=EntityDispatcher(strategy=auditor))
     aggregated_results = {}
     results_dir = Path("results")
 
@@ -254,6 +219,12 @@ async def run_batch(config: dict, api_key: str | None = None):
         json.dump(aggregated_results, f, indent=4, ensure_ascii=False)
     
     print(f"\n🎉 Execution completed. Check the '{results_dir}' folder.")
+    logs_dir = Path(__file__).resolve().parent / "logs"
+    report_path = Analyzer(
+        logs_path=logs_dir / "detailed",
+        target_file=logs_dir / "Reports" / "analysis_results.json",
+    ).generate_report()
+    print(f"📊 LLM analysis report saved to '{report_path.parent}'.")
 
 
 def main():
@@ -265,9 +236,18 @@ def main():
     parser.add_argument("--user-input", default="Validate this healthcare ontology strictly.", help="User context input")
     args = parser.parse_args()
 
+    # config_reader = HallucinationReader()
+    # config_reader.extract_names()
+
+    logs_dir = Path(__file__).resolve().parent / "logs"
+    report_path = Analyzer(
+        logs_path=logs_dir / "detailed" / "big_one",
+        target_file=logs_dir / "Reports" / "big_one"/ "big_one.json"
+    ).generate_report()
+    return
     project_root = Path(__file__).parent
     patch_owlready2()
-    setup_telemetry(project_root / "logs")
+    configure_telemetry_persistence(project_root / "logs")
 
     use_interactive = args.interactive or len(sys.argv) == 1
 
