@@ -78,36 +78,57 @@ class BaseLLMClient(ABC):
 
     async def query(self, payload: LLMPayload) -> LLMResponse:
         """
-            Execute the query lifecycle, record metrics, and trace the operation.
+            Run the shared query lifecycle around a provider-specific request.
         """
         with self._tracer.start_as_current_span(f"{self.provider_name}.query") as span:
             span.set_attribute("llm.model", self.model_name)
+            span.set_attribute("llm.temperature", payload.temperature)
+            if payload.task_id is not None:
+                span.set_attribute("llm.task_id", payload.task_id)
+            if payload.evaluation_id is not None:
+                span.set_attribute("llm.evaluation_id", payload.evaluation_id)
+            if payload.expected_status is not None:
+                span.set_attribute(
+                    "llm.expected_status",
+                    payload.expected_status.value,
+                )
+            span.set_attribute(
+                "llm.message_count",
+                1 + int(payload.system_prompt is not None),
+            )
             start_time = time.time()
             self._request_counter.add(1, {"model": self.model_name})
 
-            messages = []
-            if payload.system_prompt:
-                messages.append({"role": "system", "content": payload.system_prompt})
-            messages.append({"role": "user", "content": payload.user_prompt})
-
-            kwargs: dict[str, Any] = {
-                "model": self.model_name,
-                "messages": messages,
-                "temperature": payload.temperature,
-                "response_model": payload.response_model,
-                "max_retries": 2,
-                "strict": False,
-            }
-            if payload.ttl is not None and self.provider_name == "local_studio":
-                kwargs["extra_body"] = {"ttl": payload.ttl}
-
             try:
-                parsed, raw_response = await self.client.chat.completions.create_with_completion(**kwargs)
-                return self._build_domain_response(raw_response, parsed, start_time, span)
+                result = await self._query_provider(payload, span)
+                return self._build_domain_response(result, start_time, span)
             except ValidationError as error:
-                self._handle_error(error, span, "Instructor validation error")
+                self._handle_error(error, span, "Response validation error")
             except Exception as error:
                 self._handle_error(error, span, f"{self.provider_name} API error")
+
+    async def _query_provider(
+        self,
+        payload: LLMPayload,
+        _span: Span,
+    ) -> LLMProviderResult:
+        messages: list[dict[str, str]] = []
+        if payload.system_prompt:
+            messages.append({"role": "system", "content": payload.system_prompt})
+        messages.append({"role": "user", "content": payload.user_prompt})
+
+        kwargs: dict[str, Any] = {
+            "model": self.model_name,
+            "messages": messages,
+            "temperature": payload.temperature,
+            "response_model": payload.response_model,
+            "max_retries": 2,
+            "strict": False,
+        }
+        parsed, raw_response = (
+            await self.client.chat.completions.create_with_completion(**kwargs)
+        )
+        return LLMProviderResult(raw_response=raw_response, parsed=parsed)
 
     def _extract_tokens(self, raw_response: Any) -> tuple[int, int]:
         """
@@ -135,16 +156,15 @@ class BaseLLMClient(ABC):
 
     def _build_domain_response(
         self,
-        raw_response: Any,
-        parsed: Any,
+        result: LLMProviderResult,
         start_time: float,
-        span,
+        span: Span,
     ) -> LLMResponse:
         """
             Map raw and parsed outputs into a domain LLMResponse with telemetry data.
         """
         duration_ms = int((time.time() - start_time) * 1000)
-        in_tokens, out_tokens = self._extract_tokens(raw_response)
+        in_tokens, out_tokens = self._extract_tokens(result.raw_response)
         total_tokens = in_tokens + out_tokens
 
         cost = ((in_tokens / 1_000_000) * self.cost_per_m_in) + ((out_tokens / 1_000_000) * self.cost_per_m_out)
@@ -162,12 +182,19 @@ class BaseLLMClient(ABC):
         span.set_attribute("llm.cost_per_m_out_usd", self.cost_per_m_out * (out_tokens / 1_000_000))
         span.set_status(Status(StatusCode.OK))
 
-        raw_text = getattr(raw_response, "text", None) or str(raw_response)
-        span.set_attribute("llm.response.raw", raw_text)
+        content = result.content
+        if content is None:
+            content = getattr(result.raw_response, "text", None) or str(
+                result.raw_response
+            )
+        original_content = result.original_content or content
+        span.set_attribute("llm.response.raw", original_content)
+        if result.reasoning_content and result.reasoning_content != content:
+            span.set_attribute("llm.reasoning.raw", result.reasoning_content)
 
         return LLMResponse(
-            raw_content=raw_text,
-            parsed=parsed,
+            raw_content=content,
+            parsed=result.parsed,
             tokens_consumed=total_tokens,
             duration_ms=duration_ms,
             cost=cost,
