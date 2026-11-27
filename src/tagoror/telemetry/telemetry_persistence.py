@@ -54,7 +54,7 @@ def format_readable_span(span: ReadableSpan) -> str:
     return output
 
 
-def configure_telemetry_persistence(logs_dir: Path) -> None:
+def configure_telemetry_persistence(logs_dir: Path) -> Path:
     readable_dir = logs_dir / "readable"
     detailed_dir = logs_dir / "detailed"
     readable_dir.mkdir(parents=True, exist_ok=True)
@@ -63,9 +63,8 @@ def configure_telemetry_persistence(logs_dir: Path) -> None:
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     provider = TracerProvider()
 
-    detailed_file = (detailed_dir / f"telemetry_detailed_{timestamp}.json").open(
-        "w", encoding="utf-8"
-    )
+    detailed_path = detailed_dir / f"telemetry_detailed_{timestamp}.json"
+    detailed_file = detailed_path.open("w", encoding="utf-8")
     provider.add_span_processor(
         SimpleSpanProcessor(ConsoleSpanExporter(out=detailed_file))
     )
@@ -79,3 +78,4 @@ def configure_telemetry_persistence(logs_dir: Path) -> None:
         )
     )
     trace.set_tracer_provider(provider)
+    return detailed_path
