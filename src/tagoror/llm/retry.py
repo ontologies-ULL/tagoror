@@ -1,7 +1,10 @@
+import asyncio
+import random
 from typing import Any
+
 from .base_llm_client import BaseLLMClient
-from .config import RetryPolicyConfig
-from .models import LLMPayload, LLMResponse
+from .config import BackoffStrategy, RetryPolicyConfig
+from .llm_models import LLMPayload, LLMResponse
 from tagoror.exceptions import TransientNetworkException, LLMParseException
 
 class RetryableLLMClient(BaseLLMClient):
@@ -10,9 +13,10 @@ class RetryableLLMClient(BaseLLMClient):
     resilience (retries) to any underlying LLM client.
     """
     
-    def __init__(self, llm_client: BaseLLMClient, config: RetryPolicyConfig = RetryPolicyConfig):
+    def __init__(self, llm_client: BaseLLMClient, config: RetryPolicyConfig):
         self.llm_client = llm_client
         self.config = config
+        self.provider = getattr(llm_client, "provider", None)
         super().__init__(llm_client.profile)
 
     @property
@@ -29,6 +33,15 @@ class RetryableLLMClient(BaseLLMClient):
                 if attempt == max_attempts:
                     raise error
                 delay = self._calculate_delay(attempt)
-                await sleep(delay)
+                await asyncio.sleep(delay)
                 
         raise RuntimeError("The retry loop terminated unexpectedly.")
+
+    def _calculate_delay(self, attempt: int) -> float:
+        base = self.config.delay_between_retries
+        if self.config.backoff_strategy is BackoffStrategy.FIXED:
+            return base
+        exponential_delay = base * self.config.exponential_base**attempt
+        if self.config.backoff_strategy is BackoffStrategy.JITTER:
+            return random.uniform(base, exponential_delay)
+        return exponential_delay
