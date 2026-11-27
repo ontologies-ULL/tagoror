@@ -2,7 +2,7 @@ from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode
 
 from .extractor import OntologyExtractor
-from .orchestrator import EntityOrchestrator
+from .orchestrator import EntityDispatcher
 from tagoror.core.audit_models import ExecutionSummary
 
 

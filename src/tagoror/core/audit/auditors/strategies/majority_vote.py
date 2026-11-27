@@ -1,5 +1,5 @@
 from collections import Counter
-from tagoror.core.models import TaskOutcome, TaskStatus
+from tagoror.core.audit_models import TaskOutcome, TaskStatus
 
 class ConsensusResolver:
     """

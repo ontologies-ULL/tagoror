@@ -2,16 +2,17 @@ import asyncio
 import sys
 import time
 from typing import Any
+
 import httpx
 import instructor
 from openai import AsyncOpenAI, BadRequestError
-from pydantic import ValidationError
-from opentelemetry.trace import Status, StatusCode
+from opentelemetry.trace import Span
 
-from tagoror.llm.base_llm_client import BaseLLMClient
-from tagoror.llm.llm_models import LLMPayload, LLMResponse, ModelProfile
-from tagoror.exceptions import ContextSizeExceededException
 from tagoror.environment import EnvironmentManager, environment
+from tagoror.exceptions import ContextSizeExceededException
+from tagoror.llm.base_llm_client import BaseLLMClient
+from tagoror.llm.clients.llm_studio_model_resolver import LocalStudioModelResolver
+from tagoror.llm.llm_models import LLMPayload, LLMProviderResult, ModelProfile
 
 
 class LocalStudioClient(BaseLLMClient):

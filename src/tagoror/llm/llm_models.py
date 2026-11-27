@@ -1,6 +1,9 @@
+from typing import Any
+
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from tagoror.core.audit_models import TaskStatus
+
 
 class TaskValidationContent(BaseModel):
     status: TaskStatus = Field(

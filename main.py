@@ -13,8 +13,8 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional
 
-try:
-    from dotenv import load_dotenv
+from owlready2 import Thing, World
+
     load_dotenv()
 except ImportError:
     print("[ERROR] Missing 'python-dotenv' library.")

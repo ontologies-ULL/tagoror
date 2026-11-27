@@ -2,13 +2,18 @@ import time
 from abc import ABC, abstractmethod
 from typing import Any
 
-from opentelemetry import trace, metrics
-from opentelemetry.trace import Status, StatusCode
+from opentelemetry import metrics, trace
 from opentelemetry._logs import get_logger
 from opentelemetry._logs._internal import LogRecord, SeverityNumber
+from opentelemetry.trace import Span, Status, StatusCode
 from pydantic import ValidationError
 
-from tagoror.llm.llm_models import LLMPayload, LLMResponse, ModelProfile
+from tagoror.llm.llm_models import (
+    LLMPayload,
+    LLMProviderResult,
+    LLMResponse,
+    ModelProfile,
+)
 
 
 class BaseLLMClient(ABC):
