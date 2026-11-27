@@ -1,6 +1,6 @@
 [project]
 name = "tagoror"
-version = "0.3.0"
+version = "0.4.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -8,6 +8,8 @@ dependencies = [
     "aiolimiter>=1.2.1",
     "google-genai>=2.4.0",
     "instructor>=1.17.0",
+    "matplotlib>=3.10.9",
+    "numpy>=2.2.6",
     "opentelemetry-distro>=0.62b1",
     "opentelemetry-exporter-otlp>=1.41.1",
     "owlready2>=0.50",
