@@ -10,12 +10,11 @@ status="error", NOT as a verdict: otherwise a network failure would look like
 """
 
 import json
-from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from src.tagoror.core.audit_models import EntityAuditResult
-from src.tagoror.llm.model_catalog import ModelProfile
+from tagoror.core.audit_models import ExecutionSummary
+from tagoror.llm.llm_models import ModelProfile
 
 
 class ResultStore:
@@ -25,7 +24,9 @@ class ResultStore:
         self._run_dir = results_dir / self.run_id
         self._index: list[dict] = []
 
-    def save_file_result(self, profile: ModelProfile, rdf_path: Path, results: list[EntityAuditResult]) -> Path:
+    def save_file_result(
+        self, profile: ModelProfile, rdf_path: Path, results: list[ExecutionSummary]
+    ) -> Path:
         return self._write(profile, rdf_path, "ok", {"results": [r.model_dump(mode="json") for r in results]})
 
     def save_file_error(self, profile: ModelProfile, rdf_path: Path, error: Exception) -> Path:
@@ -44,7 +45,7 @@ class ResultStore:
         return path
 
     def _write(self, profile: ModelProfile, rdf_path: Path, status: str, body: dict) -> Path:
-        model_dir = self._run_dir / profile.key.replace("/", "_")
+        model_dir = self._run_dir / profile.key.replace("/", "_").replace("\\", "_")
         model_dir.mkdir(parents=True, exist_ok=True)
         path = model_dir / f"{rdf_path.stem}.json"
         document = {
@@ -53,7 +54,7 @@ class ResultStore:
             "status": status,
             "executed_at": datetime.now().isoformat(),
             # Reproducibility: which prices were used for the cost figures.
-            "profile": asdict(profile),
+            "profile": profile.model_dump(mode="json"),
             **body,
         }
         path.write_text(json.dumps(document, indent=2, ensure_ascii=False), encoding="utf-8")
