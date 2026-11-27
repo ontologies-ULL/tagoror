@@ -34,9 +34,14 @@ class LocalStudioClient(BaseLLMClient):
         self._base_host = base_host.rstrip("/")
         self._api_key = api_key
         self._instance_id: str | None = None
+        self._model_resolver = LocalStudioModelResolver(
+            base_host=self._base_host,
+            api_key=self._api_key,
+            environment_manager=self._environment,
+        )
 
         raw_client = AsyncOpenAI(
-            base_url=f"{self._base_host}/v1", 
+            base_url=f"{self._base_host}/v1",
             api_key=self._api_key,
             timeout=300.0,
         )
@@ -50,7 +55,11 @@ class LocalStudioClient(BaseLLMClient):
     def client(self) -> Any:
         return self._instructor_client
 
-    async def query(self, payload: LLMPayload) -> LLMResponse:
+    async def _query_provider(
+        self,
+        payload: LLMPayload,
+        span: Span,
+    ) -> LLMProviderResult:
         start_time = time.time()
         messages: list[dict[str, str]] = []
         if payload.system_prompt:
@@ -78,6 +87,14 @@ class LocalStudioClient(BaseLLMClient):
         if payload.ttl is not None:
             request_kwargs["extra_body"] = {"ttl": payload.ttl}
 
+        print(
+            f"[LM Studio] Sending request to '{self.model_name}'",
+            file=sys.stderr,
+            flush=True,
+        )
+        span.set_attribute("llm.ttl_seconds", payload.ttl or 0)
+        await self._log_loaded_state("before", span)
+
         async def heartbeat() -> None:
             while True:
                 await asyncio.sleep(10)
@@ -90,123 +107,83 @@ class LocalStudioClient(BaseLLMClient):
                 )
 
         heartbeat_task = asyncio.create_task(heartbeat())
-        print(
-            f"[LM Studio] Sending request to '{self.model_name}'",
-            file=sys.stderr,
-            flush=True,
-        )
-        with self._tracer.start_as_current_span("local_studio.query") as span:
-            span.set_attribute("llm.model", self.model_name)
-            span.set_attribute("llm.temperature", payload.temperature)
-            span.set_attribute("llm.ttl_seconds", payload.ttl or 0)
-            span.set_attribute("llm.message_count", len(messages))
-            await self._log_loaded_state("before", span)
+        try:
             try:
                 completion = await self._raw_chat_client.chat.completions.create(
                     **request_kwargs
                 )
             except Exception as error:
-                if self._is_context_size_error(error):
-                    context_reset_succeeded = False
-                    try:
-                        span.add_event(
-                            "lm_studio.context_reset",
-                            {
-                                "llm.model": self.model_name,
-                                "context_limit": self._context_length(),
-                            },
-                        )
-                        await self._reset_model_context()
-                        completion = await self._raw_chat_client.chat.completions.create(
-                            **request_kwargs
-                        )
-                        context_reset_succeeded = True
-                    except Exception as context_error:
-                        if self._is_context_size_error(context_error):
-                            self._handle_error(
-                                ContextSizeExceededException(
-                                    model_name=self.model_name,
-                                ),
-                                span,
-                                "LM Studio context size exceeded",
-                            )
-                        self._handle_error(
-                            context_error,
-                            span,
-                            "LM Studio API error after context reset",
-                        )
-                    if not context_reset_succeeded:
-                        raise RuntimeError("LM Studio context reset did not complete.")
-                else:
-                    self._handle_error(error, span, "LM Studio API error")
-            finally:
-                heartbeat_task.cancel()
-                await asyncio.gather(heartbeat_task, return_exceptions=True)
+                if not self._is_context_size_error(error):
+                    raise
+                span.add_event(
+                    "lm_studio.context_reset",
+                    {
+                        "llm.model": self.model_name,
+                        "context_limit": self._context_length(),
+                    },
+                )
+                await self._reset_model_context()
+                try:
+                    completion = await self._raw_chat_client.chat.completions.create(
+                        **request_kwargs
+                    )
+                except Exception as context_error:
+                    if self._is_context_size_error(context_error):
+                        raise ContextSizeExceededException(
+                            model_name=self.model_name,
+                        ) from context_error
+                    raise
+        finally:
+            heartbeat_task.cancel()
+            await asyncio.gather(heartbeat_task, return_exceptions=True)
 
-            elapsed = int(time.time() - start_time)
-            await self._log_loaded_state("after", span)
+        elapsed = int(time.time() - start_time)
+        await self._log_loaded_state("after", span)
 
-            choice = completion.choices[0]
-            message = choice.message
-            def text_field(field_name: str) -> str:
-                value = getattr(message, field_name, None)
-                return value if isinstance(value, str) else ""
+        choice = completion.choices[0]
+        message = choice.message
 
-            raw_text = text_field("content")
-            reasoning_text = text_field("reasoning_content")
-            if not reasoning_text:
-                reasoning_text = text_field("reasoning")
-            if not reasoning_text:
-                reasoning_text = text_field("analysis")
-            if reasoning_text and reasoning_text != raw_text:
-                span.set_attribute("llm.reasoning.raw", reasoning_text)
-            if not raw_text:
-                raw_text = reasoning_text
-            if not raw_text:
-                error = RuntimeError("LM Studio returned no message or reasoning content.")
-                self._handle_error(error, span, "LM Studio empty response")
+        def text_field(field_name: str) -> str:
+            value = getattr(message, field_name, None)
+            return value if isinstance(value, str) else ""
 
-            span.set_attribute("llm.response.raw", raw_text)
-            raw_text = raw_text.strip()
-            if raw_text.startswith("```json"):
-                raw_text = raw_text.removeprefix("```json").removesuffix("```").strip()
-            elif raw_text.startswith("```"):
-                raw_text = raw_text.removeprefix("```").removesuffix("```").strip()
-
-            print(
-                f"[LM Studio] Response received from '{self.model_name}' "
-                f"({elapsed}s)",
-                file=sys.stderr,
-                flush=True,
+        original_text = text_field("content")
+        reasoning_text = (
+            text_field("reasoning_content")
+            or text_field("reasoning")
+            or text_field("analysis")
+        )
+        if not original_text:
+            original_text = reasoning_text
+        if not original_text:
+            raise RuntimeError(
+                "LM Studio returned no message or reasoning content."
             )
 
-            try:
-                parsed = payload.response_model.model_validate_json(raw_text)
-            except ValidationError as error:
-                self._handle_error(error, span, "LM Studio response validation error")
+        span.set_attribute("llm.response.raw", original_text)
+        content = original_text.strip()
+        if content.startswith("```json"):
+            content = content.removeprefix("```json").removesuffix("```").strip()
+        elif content.startswith("```"):
+            content = content.removeprefix("```").removesuffix("```").strip()
 
-            usage = completion.usage
-            input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
-            output_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
-            total_tokens = input_tokens + output_tokens
-            duration_ms = int((time.time() - start_time) * 1000)
-            cost = 0.0
+        print(
+            f"[LM Studio] Response received from '{self.model_name}' "
+            f"({elapsed}s)",
+            file=sys.stderr,
+            flush=True,
+        )
 
-            self._token_counter.add(total_tokens, {"model": self.model_name})
-            self._duration_histogram.record(duration_ms, {"model": self.model_name})
-            self._cost_counter.add(cost, {"model": self.model_name})
-            span.set_attribute("llm.tokens_consumed", total_tokens)
-            span.set_attribute("llm.cost_usd", cost)
-            span.set_attribute("llm.duration_ms", duration_ms)
-            span.set_status(Status(StatusCode.OK))
-
-            return LLMResponse(
-                raw_content=raw_text,
-                parsed=parsed,
-                tokens_consumed=total_tokens,
-                duration_ms=duration_ms,
-                cost=cost,
-            )
+        parsed = payload.response_model.model_validate_json(content)
+        return LLMProviderResult(
+            raw_response=completion,
+            parsed=parsed,
+            content=content,
+            original_content=original_text,
+            reasoning_content=(
+                reasoning_text if reasoning_text != original_text else None
+            ),
+        )
 
     def _context_length(self) -> int:
         configured = self._environment.local_studio_context_length
@@ -239,7 +216,11 @@ class LocalStudioClient(BaseLLMClient):
             or loaded.get("id")
         )
 
-    async def _log_loaded_state(self, phase: str, span=None) -> None:
+    async def _log_loaded_state(
+        self,
+        phase: str,
+        span: Span | None = None,
+    ) -> None:
         try:
             async with httpx.AsyncClient(
                 timeout=httpx.Timeout(5.0),
@@ -251,38 +232,25 @@ class LocalStudioClient(BaseLLMClient):
                 response.raise_for_status()
                 models = response.json().get("models", [])
 
-            for item in models:
-                if not isinstance(item, dict):
-                    continue
-                model_id = item.get("key") or item.get("id")
-                if model_id == self.model_name:
-                    loaded_instances = item.get("loaded_instances") or []
-                    if loaded_instances:
-                        loaded = True
-                        print(
-                            f"[LM Studio] Model '{self.model_name}' is loaded "
-                            f"(state: {phase})",
-                            file=sys.stderr,
-                            flush=True,
-                        )
-                    else:
-                        loaded = False
-                        print(
-                            f"[LM Studio] Model '{self.model_name}' is not loaded "
-                            f"(state: {phase})",
-                            file=sys.stderr,
-                            flush=True,
-                        )
-                    if span is not None:
-                        span.add_event(
-                            "lm_studio.model_load_state",
-                            {
-                                "llm.model": self.model_name,
-                                "phase": phase,
-                                "loaded": loaded,
-                            },
-                        )
-                    return
+            item = self._model_resolver.find_model(models, self.model_name)
+            if item is not None:
+                loaded = bool(item.get("loaded_instances"))
+                state = "is loaded" if loaded else "is not loaded"
+                print(
+                    f"[LM Studio] Model '{self.model_name}' {state} "
+                    f"(state: {phase})",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                if span is not None:
+                    span.add_event(
+                        "lm_studio.model_load_state",
+                        {
+                            "llm.model": self.model_name,
+                            "phase": phase,
+                            "loaded": loaded,
+                        },
+                    )
         except Exception:
             print(
                 f"[LM Studio] Model '{self.model_name}' load state is unknown "
@@ -290,14 +258,6 @@ class LocalStudioClient(BaseLLMClient):
                 file=sys.stderr,
                 flush=True,
             )
-
-
-    async def __aenter__(self) -> "LocalStudioClient":
-        return self
-
-    async def __aexit__(self, exc_type, exc_value, traceback) -> None:
-        return None
-
     async def load_model(self, model_name: str, context_length: int | None = None) -> dict[str, Any]:
         """
         Explicitly load a model into VRAM via LM Studio native REST API v1.
