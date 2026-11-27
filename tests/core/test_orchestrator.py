@@ -68,7 +68,6 @@ class TestEntityOrchestratorExtreme:
         results = await orchestrator.process([], mock_ontology)
 
         assert results == []
-        # Explicitly verify the strategy was never triggered
         mock_auditor.run.assert_not_called()
         assert mock_auditor.run.call_count == 0
 
@@ -97,14 +96,10 @@ class TestEntityOrchestratorExtreme:
         results = await orchestrator.process(entities, mock_ontology)
 
         assert len(results) == 3
-        
-        # EXACT CALL COUNT ASSERTION
         assert mock_auditor.run.call_count == 3
         
-        # ARGUMENT VERIFICATION: Inspect the exact arguments passed to the mock
         call_args = mock_auditor.run.call_args_list
         
-        # Ensure the auditor received the correct entity and the correct base ontology in every call
         assert call_args[0].args[0].individual_id == "Entity_1"
         assert call_args[0].args[1] == mock_ontology
         
@@ -153,9 +148,6 @@ class TestEntityOrchestratorExtreme:
 
         assert len(results) == MASSIVE_AMOUNT
         assert mock_auditor.run.call_count == MASSIVE_AMOUNT
-        # Proof of parallel execution: true sequential execution would take
-        # ~theoretical_sequential_time (10s); parallel execution should complete
-        # in a small fraction of that, regardless of absolute machine speed.
         assert elapsed_time < theoretical_sequential_time / 4, (
             f"Execution took {elapsed_time:.3f}s, which is not meaningfully "
             f"faster than the theoretical sequential time of "
@@ -201,7 +193,6 @@ class TestEntityOrchestratorExtreme:
         success_count = sum(1 for r in results if r.is_successful())
         failure_count = sum(1 for r in results if not r.is_successful())
         
-        # Exactly 50 should succeed and 50 should be isolated orchestration errors
         assert success_count == 50
         assert failure_count == 50
 
@@ -217,7 +208,6 @@ class TestEntityOrchestratorExtreme:
         
         entities = [make_mock_thing(f"Entity_{i}") for i in range(10)]
 
-        # Auditor always fails
         mock_auditor.run.side_effect = Exception("General system failure")
 
         orchestrator = EntityOrchestrator(strategy=mock_auditor)
@@ -256,8 +246,6 @@ class TestEntityOrchestratorExtreme:
         
         assert summary.is_successful() is False
         assert summary.results[0].task_id == "orchestration_error"
-        # FIXED: Check for the actual string message, since str(TimeoutError("...")) 
-        # only outputs the message itself, not the class name.
         assert "The LLM took too long to respond" in summary.results[0].findings[0]
 
 
@@ -275,10 +263,8 @@ class TestEntityOrchestratorExtreme:
         
         mock_auditor.run.side_effect = simulated_error
 
-        # We inject a mock tracer into the orchestrator
         mock_tracer = MagicMock()
         mock_span = MagicMock()
-        # Mock the context manager behavior of start_as_current_span
         mock_tracer.start_as_current_span.return_value.__enter__.return_value = mock_span
         
         orchestrator = EntityOrchestrator(strategy=mock_auditor)
@@ -286,11 +272,9 @@ class TestEntityOrchestratorExtreme:
 
         await orchestrator.process([entity], mock_ontology)
 
-        # Assert telemetry methods were called with the correct error parameters
         mock_span.set_status.assert_called_once()
         mock_span.record_exception.assert_called_once_with(simulated_error)
         
-        # Verify stacktrace was recorded
         call_args = mock_span.set_attribute.call_args_list
         attributes_set = [args[0][0] for args in call_args]
         assert "error.stacktrace" in attributes_set
@@ -330,8 +314,6 @@ class TestEntityOrchestratorExtreme:
         results = await orchestrator.process(entities, mock_ontology)
 
         assert len(results) == 3
-        # The result list MUST preserve the original input order, 
-        # even though Entity_Third finished processing long before Entity_First.
         assert results[0].individual_id == "Entity_First"
         assert results[1].individual_id == "Entity_Second"
         assert results[2].individual_id == "Entity_Third"
