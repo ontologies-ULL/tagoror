@@ -26,7 +26,7 @@ class LLMEntityAuditor(EntityAuditor):
                  prompt_manager: PromptManager,
                  serializer: BaseSerializer,
                  consensus_resolver: ConsensusResolver,
-                 rate_limiter: AsyncLimiter,
+                 rate_limiter: AsyncLimiter | None,
                  user_input: str = "",
                  suite_name: str = "owl_validations", 
                  model_name: str = "gemini-1.5-pro",
@@ -43,6 +43,7 @@ class LLMEntityAuditor(EntityAuditor):
         self.temperatures = [0.0]
         self.allow_web_search = False
         self.enable_self_criticism = False
+        self.task_delay_seconds = 0.0
     
     async def setup_cache(self, base_ontology: Ontology, tracer: trace) -> str:
         """Creates the Context Cache before starting individual validations."""
@@ -71,7 +72,7 @@ class LLMEntityAuditor(EntityAuditor):
         if hasattr(base_client, "delete_context_cache"):
             await base_client.delete_context_cache(cache_name)
 
-    async def run(self, individual: Thing, base_ontology: Ontology, cache_name: str = None) -> ExecutionSummary:
+    async def run(self, individual: Thing, base_ontology: Ontology, cache_name: str | None = None) -> ExecutionSummary:
         """
         Evaluates an OWL individual using a language model and returns an execution summary.
 
@@ -90,6 +91,7 @@ class LLMEntityAuditor(EntityAuditor):
         self.temperatures = suite_config.get("temperatures", self.temperatures)
         self.allow_web_search = suite_config.get("allow_web_search", self.allow_web_search)
         self.enable_self_criticism = suite_config.get("enable_self_criticism", self.enable_self_criticism)
+        self.task_delay_seconds = float(suite_config.get("task_delay_seconds", 0.0))
 
         output = []
         total_metrics = ExecutionMetrics(duration_ms=0, cost=0.0, tokens_consumed=0)
@@ -113,16 +115,26 @@ class LLMEntityAuditor(EntityAuditor):
         # ]
 
         output = []
-        for task_id, task_config in evaluation_suite.items():
+        task_items = list(evaluation_suite.items())
+        for task_index, (task_id, task_config) in enumerate(task_items, start=1):
+            print(
+                f"[Live] Task {task_index}/{len(task_items)}: {task_id}",
+                flush=True,
+            )
             final_outcome, total_cost, total_tokens, max_duration = await self._run_task_with_consensus(
-                task_id, task_config, context_data, developer_prompt
+                task_id,
+                task_config,
+                context_data,
+                developer_prompt,
+                evaluation_id=f"{individual.name}:{task_id}",
             )
             output.append(final_outcome)
             total_metrics.cost += total_cost
             total_metrics.tokens_consumed += total_tokens
             total_metrics.duration_ms += max_duration 
             
-            await asyncio.sleep(4.0)
+            if self.task_delay_seconds > 0:
+                await asyncio.sleep(self.task_delay_seconds)
 
         # TODO: Uncommnet this after we have a better way to handle token input limits.
         # parallel_results = await asyncio.gather(*task_coroutines)
@@ -139,13 +151,90 @@ class LLMEntityAuditor(EntityAuditor):
             results=output,
             total_metrics=total_metrics,
             system_summary=f"Evaluated {individual.name}. Total tasks: {len(evaluation_suite)}."        )
+
+    async def run_task(
+        self,
+        task_id: str,
+        individual: Thing,
+        base_ontology: Ontology,
+        cache_name: str | None = None,
+        expected_status: TaskStatus | None = None,
+    ) -> ExecutionSummary:
+        """Evaluate one hallucination task without running unrelated suite tasks."""
+        evaluation_suite = self.prompt_manager.get_suite_tasks(self.suite_name)
+        if task_id not in evaluation_suite:
+            raise ValueError(
+                f"Unknown task '{task_id}' in suite '{self.suite_name}'."
+            )
+
+        suite_config = self.prompt_manager.get_suite_config(self.suite_name)
+        self.temperatures = suite_config.get(
+            "temperatures",
+            self.temperatures,
+        )
+        self.allow_web_search = suite_config.get(
+            "allow_web_search",
+            self.allow_web_search,
+        )
+        self.enable_self_criticism = suite_config.get(
+            "enable_self_criticism",
+            self.enable_self_criticism,
+        )
+
+        individual_response = await asyncio.to_thread(
+            self.serializer.process_individual,
+            individual,
+        )
+        developer_prompt = ""
+        if not cache_name:
+            serialized_base_ontology = await asyncio.to_thread(
+                self.serializer.process_ontology,
+                base_ontology,
+            )
+            developer_prompt = self.prompt_manager.get_assembled_system_prompt(
+                serialized_base_ontology,
+                with_base_ontology=False,
+            )
+
+        context_data = {
+            "individual_response": individual_response,
+            "user_input": self.user_input,
+        }
+        final_outcome, total_cost, total_tokens, max_duration = (
+            await self._run_task_with_consensus(
+                task_id,
+                evaluation_suite[task_id],
+                context_data,
+                developer_prompt,
+                cache_name,
+                evaluation_id=f"{individual.name}:{task_id}",
+                expected_status=expected_status,
+            )
+        )
+
+        return ExecutionSummary(
+            individual_id=individual.name,
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            results=[final_outcome],
+            total_metrics=ExecutionMetrics(
+                duration_ms=max_duration,
+                cost=total_cost,
+                tokens_consumed=total_tokens,
+            ),
+            system_summary=(
+                f"Evaluated {individual.name}. Task: {task_id}. "
+                f"Model: {self.model_name}."
+            ),
+        )
     
     async def _run_task_with_consensus(self, 
                                        task_id: str, 
                                        task_config: dict, 
                                        context_data: dict, 
                                        developer_prompt: str, 
-                                       cache_name: str = None) -> tuple:
+                                       cache_name: str | None = None,
+                                       evaluation_id: str | None = None,
+                                       expected_status: TaskStatus | None = None) -> tuple:
         """
         Executes a single task with multiple temperature branches and resolves the final outcome using consensus.
         Args:
@@ -169,14 +258,16 @@ class LLMEntityAuditor(EntityAuditor):
 
         async def _run_temperature_branch(temp: float):
             payload = LLMPayload(
-                model_name=self.model_name,
                 system_prompt=developer_prompt,
                 user_prompt=user_prompt,
-                json_mode=True,
                 allow_web_search=allow_web,
-                temperature=temp 
+                temperature=temp,
+                cache_name=cache_name,
+                ttl=300,
+                task_id=task_id,
+                evaluation_id=evaluation_id,
+                expected_status=expected_status,
             )
-            setattr(payload, "cache_name", cache_name)
             if self.rate_limiter:
                 async with self.rate_limiter:
                     response = await self.model.query(payload)
@@ -186,8 +277,11 @@ class LLMEntityAuditor(EntityAuditor):
             outcome = self._parse_single_task_response(response, task_id)
             return outcome, temp, response
 
-        branch_coroutines = [_run_temperature_branch(temp) for temp in temperatures]
-        branch_results = await asyncio.gather(*branch_coroutines)
+        branch_results = []
+        for temperature in temperatures:
+            branch_results.append(
+                await _run_temperature_branch(temperature)
+            )
 
         outcomes_with_temps = [(res[0], res[1]) for res in branch_results]
         network_responses = [res[2] for res in branch_results]
