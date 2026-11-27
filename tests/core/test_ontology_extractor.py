@@ -68,17 +68,6 @@ def _data_properties(ind):
     return result
 
 
-def _annotation_properties(ind):
-    """Dict of annotation-property name -> list of values."""
-    result = {}
-    for prop in ind.get_properties():
-        if _owl.annotation.AnnotationPropertyClass in type(prop).__mro__:
-            vals = list(getattr(ind, prop.python_name, []))
-            if vals:
-                result[prop.name] = vals
-    return result
-
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -89,6 +78,13 @@ def reset_base_ontology():
     yield
     OntologyExtractor._base_ontology = None
 
+@pytest.fixture
+def setup_ontologies(mocker):
+    def _setup_mock(base, target): 
+        mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
+        mock.return_value.load.side_effect = [base, target]
+        return mock
+    return _setup_mock 
 
 # ---------------------------------------------------------------------------
 # Tests: extract() – unit tests with mocked loader
@@ -96,51 +92,45 @@ def reset_base_ontology():
 
 class TestExtractIndividuals:
 
-    def test_returns_empty_list_for_empty_ontology(self, mocker):
+    def test_returns_empty_list_for_empty_ontology(self, setup_ontologies):
         base_onto = make_fake_ontology()
         target_onto = make_fake_ontology()
-        mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
-        mock.return_value.load.side_effect = [base_onto, target_onto]
-
+        setup_ontologies(base_onto, target_onto)
         assert OntologyExtractor.extract("case.owl") == []
 
-    def test_returns_only_individual_records(self, mocker):
+    def test_returns_only_individual_records(self, setup_ontologies):
         shared = make_fake_individual("shared")
         only_target = make_fake_individual("target_only")
         base_onto = make_fake_ontology(individuals=[shared])
         target_onto = make_fake_ontology(individuals=[shared, only_target])
-        mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
-        mock.return_value.load.side_effect = [base_onto, target_onto]
+        setup_ontologies(base_onto, target_onto)
 
         result = OntologyExtractor.extract("case.owl")
 
         assert result == [only_target]
 
-    def test_excludes_all_base_individuals(self, mocker):
+    def test_excludes_all_base_individuals(self, setup_ontologies):
         base_inds = [make_fake_individual(f"base_{i}") for i in range(5)]
         extra_inds = [make_fake_individual(f"extra_{i}") for i in range(3)]
         base_onto = make_fake_ontology(individuals=base_inds)
         target_onto = make_fake_ontology(individuals=base_inds + extra_inds)
-        mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
-        mock.return_value.load.side_effect = [base_onto, target_onto]
+        setup_ontologies(base_onto, target_onto)
 
         assert OntologyExtractor.extract("case.owl") == extra_inds
 
-    def test_preserves_individual_order(self, mocker):
+    def test_preserves_individual_order(self, setup_ontologies):
         inds = [make_fake_individual(n) for n in ["ind_A", "ind_B", "ind_C"]]
         base_onto = make_fake_ontology()
         target_onto = make_fake_ontology(individuals=inds)
-        mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
-        mock.return_value.load.side_effect = [base_onto, target_onto]
+        setup_ontologies(base_onto, target_onto)
 
         result = OntologyExtractor.extract("case.owl")
 
         assert [i.name for i in result] == ["ind_A", "ind_B", "ind_C"]
 
-    def test_missing_file_raises_file_not_found(self, mocker):
+    def test_missing_file_raises_file_not_found(self, setup_ontologies):
         base_onto = make_fake_ontology()
-        mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
-        mock.return_value.load.side_effect = [base_onto, FileNotFoundError("missing")]
+        setup_ontologies(base_onto, FileNotFoundError("missing"))
 
         with pytest.raises(FileNotFoundError):
             OntologyExtractor.extract("missing.owl")
@@ -170,11 +160,10 @@ class TestBaseOntologyCaching:
 
         assert mock.call_count == 3
 
-    def test_base_ontology_cached_on_class(self, mocker):
+    def test_base_ontology_cached_on_class(self, setup_ontologies):
         base_onto = make_fake_ontology()
         target_onto = make_fake_ontology()
-        mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
-        mock.return_value.load.side_effect = [base_onto, target_onto]
+        setup_ontologies(base_onto, target_onto)
 
         assert OntologyExtractor._base_ontology is None
         OntologyExtractor.extract("case.owl")
@@ -428,6 +417,6 @@ class TestObjectProperties:
                     target = by_name.get(target_name)
                     if target:
                         target_obj = _object_properties(target)
-                        if "isModifiedBy" in target_obj:
-                            assert ind.name in target_obj["isModifiedBy"], \
-                                f"Broken: {ind.name} modifies {target_name} but reverse not found"
+                    if target and "isModifiedBy" in target_obj:
+                        assert ind.name in target_obj["isModifiedBy"], \
+                            f"Broken: {ind.name} modifies {target_name} but reverse not found"
