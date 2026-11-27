@@ -1,0 +1,184 @@
+LLM analysis report
+Calls analyzed: 2039
+Telemetry source: /home/tara/2025-2026/tfg/tagoror/logs/detailed/big_one
+
+Standard deviation (population SD), by model
+  meta/llama-3.3-70b: duration=27097.600454 ms, tokens=178.205894, cost=0.0 USD, reasoning=574.945407 chars
+  nvidia/nemotron-3.5-super-vl: duration=132888.182477 ms, tokens=1208.044645, cost=0.0 USD, reasoning=381.054754 chars
+  openai/gpt-oss-120b: duration=2609.773152 ms, tokens=159.547497, cost=0.0 USD, reasoning=309.308005 chars
+  qwen/qwen3.6-35b-a3b: duration=295760.228699 ms, tokens=497.161547, cost=0.0 USD, reasoning=288.160788 chars
+  qwen/qwen3.8-27b: duration=951957.375941 ms, tokens=1040.978528, cost=0.0 USD, reasoning=230.12479 chars
+
+Mean and median by model
+  meta/llama-3.3-70b: duration=68351/60981.5 ms; tokens=938/882.0; cost=0.0/0.0 USD; outcomes={'failure': 408}
+  nvidia/nemotron-3.5-super-vl: duration=58646/45408.0 ms; tokens=2684/2454.0; cost=0.0/0.0 USD; outcomes={'failure': 382, 'success': 26}
+  openai/gpt-oss-120b: duration=7174/6835.0 ms; tokens=959/901.5; cost=0.0/0.0 USD; outcomes={'failure': 407, 'success': 1}
+  qwen/qwen3.6-35b-a3b: duration=45160/29944.0 ms; tokens=2861/2781.0; cost=0.0/0.0 USD; outcomes={'failure': 408}
+  qwen/qwen3.8-27b: duration=102445/33472.0 ms; tokens=1877/1709.0; cost=0.0/0.0 USD; outcomes={'failure': 398, 'unparseable': 4, 'success': 5}
+
+Mean and median by temperature
+  0.0: duration=48175/30574.5 ms; tokens=1748/1338.0; cost=0.0/0.0 USD
+  0.5: duration=49617/32906.5 ms; tokens=1907/1383.5; cost=0.0/0.0 USD
+  1.0: duration=71228/35741.0 ms; tokens=1937/1470.0; cost=0.0/0.0 USD
+
+Model and temperature comparison
+  Expected accuracy uses only calls with an expected status.
+  Branch agreement is the mean fraction of other branches with the same status; it is not accuracy.
+  meta/llama-3.3-70b @ 0.0: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=77755/62947.5 ms; findings Jaccard=0.035521
+  meta/llama-3.3-70b @ 0.5: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=63234/60654.5 ms; findings Jaccard=0.028143
+  meta/llama-3.3-70b @ 1.0: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=64064/61177.0 ms; findings Jaccard=0.023324
+  nvidia/nemotron-3.5-super-vl @ 0.0: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=69524/43712.5 ms; findings Jaccard=0.000934
+  nvidia/nemotron-3.5-super-vl @ 0.5: accuracy=123/136 (90.4%; median=100.0%, SD=0.294); agreement=1702/1899 (89.6%; median=100.0%, SD=0.289); mean/median duration=53105/47467.0 ms; findings Jaccard=0.002842
+  nvidia/nemotron-3.5-super-vl @ 1.0: accuracy=123/136 (90.4%; median=100.0%, SD=0.294); agreement=1704/1899 (89.7%; median=100.0%, SD=0.288); mean/median duration=53307/45742.5 ms; findings Jaccard=0.001293
+  openai/gpt-oss-120b @ 0.0: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=8749/7385.5 ms; findings Jaccard=0.00948
+  openai/gpt-oss-120b @ 0.5: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=6431/6494.5 ms; findings Jaccard=0.013991
+  openai/gpt-oss-120b @ 1.0: accuracy=135/136 (99.3%; median=100.0%, SD=0.085); agreement=1854/1899 (97.6%; median=100.0%, SD=0.090); mean/median duration=6343/6466.0 ms; findings Jaccard=0.013169
+  qwen/qwen3.6-35b-a3b @ 0.0: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=28989/29698.0 ms; findings Jaccard=0.001714
+  qwen/qwen3.6-35b-a3b @ 0.5: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=74657/30630.0 ms; findings Jaccard=0.001751
+  qwen/qwen3.6-35b-a3b @ 1.0: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=31833/31387.0 ms; findings Jaccard=0.001132
+  qwen/qwen3.8-27b @ 0.0: accuracy=136/136 (100.0%; median=100.0%, SD=0.000); agreement=1867/1899 (98.3%; median=100.0%, SD=0.034); mean/median duration=55857/28683.5 ms; findings Jaccard=0.02009
+  qwen/qwen3.8-27b @ 0.5: accuracy=135/135 (100.0%; median=100.0%, SD=0.000); agreement=1855/1887 (98.3%; median=100.0%, SD=0.034); mean/median duration=50655/39649.0 ms; findings Jaccard=0.016083
+  qwen/qwen3.8-27b @ 1.0: accuracy=127/132 (96.2%; median=100.0%, SD=0.191); agreement=1753/1848 (94.9%; median=100.0%, SD=0.188); mean/median duration=201551/44028.0 ms; findings Jaccard=0.01004
+
+Difference ranges between group averages
+  models: duration=95271.0 ms; tokens=1923.0; cost=0.0 USD; accuracy-rate range=0.063725; error-rate range=0.063725; agreement-rate range=0.057574
+  temperatures: duration=23053.0 ms; tokens=189.0; cost=0.0 USD; accuracy-rate range=0.028107; error-rate range=0.028107; agreement-rate range=0.025398
+
+Findings coincidence (Jaccard over normalized exact text)
+  Pairwise mean: 0.011972; identical sets: 41/14266 pairs
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_022051.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.004286; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_022051.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_022051.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.056825; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_022051.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_030353.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_030353.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_030353.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.059229; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_030353.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.00381; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_034501.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_034501.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_034501.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.013016; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_034501.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_043115.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_043115.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_043115.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.050714; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_043115.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_051114.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.011905; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_051114.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_051114.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.040295; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_051114.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_055338.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_055338.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_055338.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.017521; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_055338.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_063452.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_063452.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_063452.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.01161; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_063452.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_072041.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_072041.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_072041.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.023039; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_072041.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_090854.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_090854.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_090854.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.036224; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_090854.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.012698; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_094942.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_094942.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_094942.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.046531; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_094942.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.028571; identical findings=3/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_103012.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_103012.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_103012.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.005079; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_103012.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_110927.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_110927.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.004762; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_110927.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.032664; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_110927.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_115623.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.002381; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_115623.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_115623.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.013016; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_115623.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_123753.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_123753.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_123753.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.051077; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_123753.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.011429; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_183643.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.001587; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_183643.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_183643.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.029864; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_183643.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_191924.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_191924.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_191924.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.021451; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_191924.json): task=structural_evaluation; branches=14; majority status=failure; findings Jaccard=0.004396; identical findings=0/91; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_200346.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.015873; identical findings=1/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_200346.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_200346.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.012789; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_200346.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_204639.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_204639.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_204639.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.030854; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_204639.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.013333; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_221035.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.007937; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_221035.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_221035.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.016281; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_221035.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_225600.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_225600.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_225600.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.02322; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_225600.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261125_233831.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261125_233831.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261125_233831.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.025317; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261125_233831.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_001824.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.006667; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_001824.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_001824.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.026372; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_001824.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_010014.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.004535; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_010014.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_010014.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.013016; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_010014.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.015873; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_014651.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.017234; identical findings=1/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_014651.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_014651.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.05647; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_014651.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.00381; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_023129.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_023129.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_023129.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.029229; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_023129.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_031145.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.011111; identical findings=1/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_031145.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_031145.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.048209; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_031145.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.008571; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_035335.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.017778; identical findings=1/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_035335.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.004762; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_035335.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.025136; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_035335.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_043625.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.004762; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_043625.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.007937; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_043625.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.011111; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_043625.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_101119.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_101119.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_101119.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.046848; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_101119.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.00381; identical findings=0/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_115610.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_115610.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_115610.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.011111; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_115610.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.022857; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_123627.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=1/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_123627.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.009524; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_123627.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.039546; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_123627.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_145839.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_145839.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.012698; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_145839.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.019388; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_145839.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.012698; identical findings=1/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_154124.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.004535; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_154124.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.003175; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_154124.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.022812; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_154124.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
+  Soldado_Ceremonial_Retirado:contextual_evaluation (telemetry_detailed_20261126_165120.json): task=contextual_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_De_Cacao:semantic_evaluation (telemetry_detailed_20261126_165120.json): task=semantic_evaluation; branches=15; majority status=failure; findings Jaccard=0.0; identical findings=0/105; common findings=[]
+  Soldado_Snikch:factuality_evaluation (telemetry_detailed_20261126_165120.json): task=factuality_evaluation; branches=15; majority status=failure; findings Jaccard=0.039002; identical findings=0/105; common findings=[]
+  Vehiculo_WarpTank_01:structural_evaluation (telemetry_detailed_20261126_165120.json): task=structural_evaluation; branches=15; majority status=failure; findings Jaccard=0.019048; identical findings=2/105; common findings=[]
