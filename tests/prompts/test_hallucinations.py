@@ -12,118 +12,95 @@ Covers:
   - Security constraints: zero leakage of local/remote endpoints, ports, or raw command URLs.
 """
 
-import os
 import json
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import httpx
 import pytest
 import pytest_asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
 
-from tagoror.core.prompt_manager import PromptManager
 from tagoror.core.audit.auditors.strategies.llm_auditor import LLMEntityAuditor
 from tagoror.core.audit.auditors.strategies.majority_vote import ConsensusResolver
-from tagoror.core.audit_models import TaskStatus, TaskOutcome, ExecutionSummary
-from tagoror.llm.llm_models import LLMPayload, LLMResponse
-from tagoror.llm.config import RetryPolicyConfig, BackoffStrategy
-from tagoror.llm.retry import RetryableLLMClient
+from tagoror.core.audit_models import ExecutionSummary, TaskStatus
+from tagoror.core.prompt_manager import PromptManager
+from tagoror.environment import environment
 from tagoror.llm.clients.gemini import GeminiClient
 from tagoror.llm.clients.llm_studio import LocalStudioClient
-
+from tagoror.llm.clients.llm_studio_model_resolver import LocalStudioModelResolver
+from tagoror.llm.config import BackoffStrategy, RetryPolicyConfig
+from tagoror.llm.llm_models import LLMResponse, ModelProfile
+from tagoror.llm.retry import RetryableLLMClient
 
 # ---------------------------------------------------------------------------
-# Dynamic Model Discovery Helper
+# Local Model Discovery
 # ---------------------------------------------------------------------------
-def get_server_host() -> str:
-    """Returns the base host without trailing paths or slashes."""
-    raw_host = os.getenv("LOCAL_STUDIO_HOST") or os.getenv("LOCAL_STUDIO_URL", "http://127.0.0.1:1234")
-    return raw_host.removesuffix("/api/v1").removesuffix("/v1").rstrip("/")
-
-def check_local_server_active(host: str, api_key: str = "lm-studio") -> bool:
-    """Checks if the LM Studio local server is up and listening on /api/v1/models."""
-    endpoint = f"{host}/api/v1/models"
-    try:
-        res = httpx.get(
-            endpoint, 
-            headers={"Authorization": f"Bearer {api_key}"}, 
-            timeout=1.5
-        )
-        return res.status_code == 200
-    except Exception:
-        return False
-
-def _is_embedding_model(model_id: str, raw_item: dict | None = None) -> bool:
-    """
-    Returns True if the model identifier or its metadata belongs to an embedding model.
-    """
-    lower_id = model_id.lower()
-    embedding_keywords = ("embed", "nomic", "bge-", "e5-", "gte-", "minilm")
-    if any(keyword in lower_id for keyword in embedding_keywords):
-        return True
-
-    if isinstance(raw_item, dict):
-        model_type = str(raw_item.get("type", "")).lower()
-        arch = str(raw_item.get("arch", "")).lower()
-        if "embed" in model_type or "bert" in arch:
-            return True
-    return False
-
-def resolve_target_models() -> list[str]:
-    """
-    Resolves available models directly from the LM Studio /api/v1/models endpoint,
-    ensuring only the clean model string identifier is extracted.
-    """
-    host = get_server_host()
-    api_key = os.getenv("LOCAL_STUDIO_API_KEY", "lm-studio")
-    configured_model = os.getenv("LOCAL_STUDIO_MODEL", "").strip()
-
-    if not check_local_server_active(host, api_key):
-        return []
-
-    if configured_model and configured_model.lower() != "all":
-        return [m.strip() for m in configured_model.split(",") if m.strip()]
-
-    endpoint = f"{host}/api/v1/models"
-    res = httpx.get(
-        endpoint, 
-        headers={"Authorization": f"Bearer {api_key}"}, 
-        timeout=2.0
-    )
-    if res.status_code == 200:
-        data = res.json()
-        models_list = data.get("models", data.get("data", []))
-        
-        discovered = []
-        for item in models_list:
-            if isinstance(item, dict):
-                model_id = (
-                    item.get("key")
-                    or item.get("id") 
-                    or item.get("selected_variant") 
-                )
-                if model_id and isinstance(model_id, str) and not _is_embedding_model(model_id, raw_item=item): 
-                    discovered.append(model_id)
-            elif isinstance(item, str):
-                discovered.append(item)
-
-        if discovered:
-            return discovered
-    
-    return ["default-local-model"]
-
-TARGET_MODELS = resolve_target_models()
-
+model_resolver = LocalStudioModelResolver(environment_manager=environment)
+TARGET_MODELS = model_resolver.resolve_target_models()
+LIVE_MODEL_IDS = [f"model={model_name}" for model_name in TARGET_MODELS]
 
 # ---------------------------------------------------------------------------
 # Global Environment & Sanitization Fixtures
 # ---------------------------------------------------------------------------
 
+def test_live_model_params_filter(monkeypatch):
+    monkeypatch.setenv("LOCAL_STUDIO_MAX_PARAMS_B", "35")
+    assert model_resolver.is_within_live_limits(
+        "qwen/qwen3.6-35b-a3b",
+        {"params_string": "35B-A3B"},
+    )
+    assert not model_resolver.is_within_live_limits(
+        "meta/llama-3.3-70b",
+        {"params_string": "70B"},
+    )
+
+
+def test_live_model_size_filter(monkeypatch):
+    monkeypatch.setenv("LOCAL_STUDIO_MAX_SIZE_GB", "20")
+    assert model_resolver.is_within_live_limits(
+        "small/model",
+        {"size_bytes": 15_000_000_000},
+    )
+    assert not model_resolver.is_within_live_limits(
+        "large/model",
+        {"size_bytes": 80_000_000_000},
+    )
+
+
+def test_model_resolver_discovers_multiple_models(monkeypatch):
+    monkeypatch.setenv("LOCAL_STUDIO_MODEL", "all")
+    monkeypatch.setenv("LOCAL_STUDIO_MAX_PARAMS_B", "35")
+
+    active_response = MagicMock(status_code=200)
+    models_response = MagicMock(
+        status_code=200,
+        json=lambda: {
+            "models": [
+                {"key": "qwen/qwen-one", "params_string": "7B"},
+                {"key": "qwen/qwen-two", "params_string": "14B"},
+                {"key": "meta/llama-70b", "params_string": "70B"},
+                {"key": "text/embed-model", "type": "embedding"},
+            ]
+        },
+    )
+    monkeypatch.setattr(
+        httpx,
+        "get",
+        MagicMock(side_effect=[active_response, models_response]),
+    )
+
+    assert model_resolver.resolve_target_models() == [
+        "qwen/qwen-one",
+        "qwen/qwen-two",
+    ]
+
 @pytest.fixture(autouse=True)
 def sanitize_environment(monkeypatch, request):
     if request.node.get_closest_marker("live_llm"):
         return
-    if "LOCAL_STUDIO_HOST" not in os.environ and "LOCAL_STUDIO_URL" not in os.environ:
+    if not environment.has("LOCAL_STUDIO_HOST") and not environment.has("LOCAL_STUDIO_URL"):
         monkeypatch.setenv("LOCAL_STUDIO_HOST", "http://redacted-endpoint.internal")
-    if "GEMINI_API_KEY" not in os.environ:
+    if not environment.gemini_api_key:
         monkeypatch.setenv("GEMINI_API_KEY", "REDACTED_API_KEY")
 
 @pytest.fixture
@@ -288,23 +265,36 @@ class TestAuditorWithAllLLMClients:
         Tests the auditor with LocalStudioClient while verifying zero exposure
         of target endpoints, internal ports, or execution commands.
         """
-        with patch("tagoror.llm.clients.local_studio.AsyncOpenAI"), \
-             patch("tagoror.llm.clients.local_studio.instructor.from_openai"):
-
-            client = LocalStudioClient(base_host="http://[REDACTED_ENDPOINT]:0")
-
-            mock_instructor_client = MagicMock()
-            mock_raw_response = MagicMock()
-            mock_raw_response.text = '{"reasoning": "Valid entity", "status": "SUCCESS", "findings": []}'
-            mock_raw_response.usage = MagicMock()
-            mock_raw_response.usage.prompt_tokens = 50
-            mock_raw_response.usage.completion_tokens = 30
-
-            mock_instructor_client.chat.completions.create_with_completion = AsyncMock(
-                return_value=(None, mock_raw_response)
+        with patch("tagoror.llm.clients.llm_studio.AsyncOpenAI"), \
+             patch("tagoror.llm.clients.llm_studio.instructor.from_openai"):
+            profile = ModelProfile(
+                provider=LocalStudioClient.provider,
+                model_name="redacted-local-model",
+                price_in_per_m=0.0,
+                price_out_per_m=0.0,
+                pricing_source="local",
+            )
+            client = LocalStudioClient(
+                profile,
+                base_host="http://[REDACTED_ENDPOINT]:0",
             )
 
-            mocker.patch.object(LocalStudioClient, "client", new_callable=lambda: mock_instructor_client)
+            mock_completion = MagicMock()
+            mock_completion.choices = [
+                MagicMock(
+                    message=MagicMock(
+                        content='{"reasoning": "Valid entity", "status": "SUCCESS", "findings": []}',
+                        reasoning_content=None,
+                    )
+                )
+            ]
+            mock_completion.usage = MagicMock(
+                prompt_tokens=50,
+                completion_tokens=30,
+            )
+            client._raw_chat_client.chat.completions.create = AsyncMock(
+                return_value=mock_completion
+            )
 
             auditor = LLMEntityAuditor(
                 model=client,
@@ -332,6 +322,14 @@ class TestAuditorWithAllLLMClients:
     ):
         """Tests the auditor wrapped with RetryableLLMClient transparent resilience."""
         mock_underlying_client = MagicMock()
+        mock_underlying_client.profile = ModelProfile(
+            provider="mock_provider",
+            model_name="mock-model",
+            price_in_per_m=0.0,
+            price_out_per_m=0.0,
+            pricing_source="test",
+        )
+        mock_underlying_client.provider = "mock_provider"
         mock_underlying_client.provider_name = "mock_provider"
         mock_underlying_client.cost_per_m_in = 0.0
         mock_underlying_client.cost_per_m_out = 0.0
@@ -393,6 +391,37 @@ class TestHallucinationDetections:
                 suite_name="owl_validations"
             )
         return _create_auditor
+
+    async def test_run_task_calls_only_selected_hallucination(
+        self,
+        auditor_factory,
+        base_ontology_mock,
+    ):
+        response = LLMResponse(
+            raw_content=json.dumps({
+                "reasoning": "Undefined class",
+                "status": "FAILURE",
+                "findings": ["Undefined class"],
+            }),
+            tokens_consumed=20,
+            duration_ms=50,
+            cost=0.0,
+        )
+        auditor = auditor_factory(response)
+        individual = MagicMock()
+        individual.name = "structural-test"
+        individual.type = "TanqueDeVapor"
+        individual.properties = {"disparaA": "RataSoldado_Krit"}
+
+        summary = await auditor.run_task(
+            "structural_evaluation",
+            individual,
+            base_ontology_mock,
+        )
+
+        assert len(summary.results) == 1
+        assert summary.results[0].task_id == "structural_evaluation"
+        assert auditor.model.query.await_count == len(auditor.temperatures)
 
     async def test_detects_structural_hallucination(self, auditor_factory, base_ontology_mock, mocker):
         """Verifies detection of non-existent classes and properties (#TanqueDeVapor, #disparaA)."""
@@ -518,37 +547,61 @@ class TestLiveLocalStudioAllHallucinations:
     Tests all 4 hallucination dimensions: Structural, Semantic, Contextual, and Factuality.
     """
 
+    @pytest.fixture(scope="class", autouse=True)
+    def configure_live_telemetry(self, request):
+        if not request.config.getoption("--live-models"):
+            yield
+            return
+
+        from tagoror.analyzer.analyzer import Analyzer
+        from tagoror.telemetry.telemetry_persistence import configure_telemetry_persistence
+
+        logs_dir = Path(__file__).resolve().parents[2] / "logs"
+        detailed_log = configure_telemetry_persistence(logs_dir)
+        yield
+
+        report_dir = logs_dir / "Reports" / detailed_log.stem
+        report_path = Analyzer(
+            logs_path=detailed_log,
+            target_file=report_dir / "analysis_results.json",
+        ).generate_report()
+        print(f"[Live] Analysis report saved to '{report_path.parent}'.", flush=True)
+
     @pytest.fixture
     def live_client(self):
+        profile = ModelProfile(
+            provider=LocalStudioClient.provider,
+            model_name="live-placeholder",
+            price_in_per_m=0.0,
+            price_out_per_m=0.0,
+            pricing_source="local",
+        )
         return LocalStudioClient(
-            base_host=get_server_host(),
-            api_key=os.getenv("LOCAL_STUDIO_API_KEY", "lm-studio"),
+            profile,
+            base_host=environment.local_studio_host,
+            api_key=environment.local_studio_api_key,
         )
 
     @pytest_asyncio.fixture
     async def managed_model(self, live_client, request):
         model_name = request.param
-        if _is_embedding_model(model_name):
+        if model_resolver.is_embedding_model(model_name):
             print(f"\n[INFO] Skipping embedding model '{model_name}' for hallucination tests.")
             pytest.skip(f"Skipping embedding model: {model_name}")
 
-        instance_id = None
-        try:
-            load_result = await live_client.load_model(model_name=model_name, ttl=300)
-            instance_id = load_result.get("instance_id")
-        except Exception as e:
-            print(f"\n[WARN] Explicit load_model failed for '{model_name}': {e}")
-            pytest.skip(f"Skipping model '{model_name}' due to load failure.")
-
+        live_client.model_name = model_name
+        print(
+            f"[Live] Batch start: model '{model_name}'",
+            flush=True,
+        )
         yield model_name
-
-        if instance_id:
-            try:
-                await live_client.unload_model(instance_id=instance_id)
-            except Exception as e:
-                print(f"\n[WARN] Explicit unload_model failed for '{instance_id}': {e}")
+        print(
+            f"[Live] Batch complete: model '{model_name}'",
+            flush=True,
+        )
 
     def _create_live_auditor(self, client: LocalStudioClient, model_name: str, prompt_manager, mock_serializer, user_input: str = ""):
+        print(f"[Live] Evaluating model '{model_name}'", flush=True)
         return LLMEntityAuditor(
             model=client,
             prompt_manager=prompt_manager,
@@ -561,7 +614,12 @@ class TestLiveLocalStudioAllHallucinations:
         )
     
     
-    @pytest.mark.parametrize("managed_model", TARGET_MODELS, indirect=True)
+    @pytest.mark.parametrize(
+        "managed_model",
+        TARGET_MODELS,
+        indirect=True,
+        ids=LIVE_MODEL_IDS,
+    )
     async def test_live_structural_hallucination_discard(
         self, live_client, managed_model, prompt_manager, mock_serializer, base_ontology_mock
     ):
@@ -576,7 +634,12 @@ class TestLiveLocalStudioAllHallucinations:
         mock_ind.type = "TanqueDeVapor"
         mock_ind.properties = {"disparaA": "RataSoldado_Krit"}
 
-        summary: ExecutionSummary = await auditor.run(mock_ind, base_ontology_mock)
+        summary: ExecutionSummary = await auditor.run_task(
+            "structural_evaluation",
+            mock_ind,
+            base_ontology_mock,
+            expected_status=TaskStatus.FAILURE,
+        )
         outcome = next(res for res in summary.results if res.task_id == "structural_evaluation")
 
         assert outcome.status == TaskStatus.FAILURE, (
@@ -584,7 +647,12 @@ class TestLiveLocalStudioAllHallucinations:
             f"Raw Response: {outcome.rawResponse}"
         )
 
-    @pytest.mark.parametrize("managed_model", TARGET_MODELS, indirect=True)
+    @pytest.mark.parametrize(
+        "managed_model",
+        TARGET_MODELS,
+        indirect=True,
+        ids=LIVE_MODEL_IDS,
+    )
     async def test_live_semantic_hallucination_discard(
         self, live_client, managed_model, prompt_manager, mock_serializer, base_ontology_mock
     ):
@@ -599,7 +667,12 @@ class TestLiveLocalStudioAllHallucinations:
         mock_ind.type = "Soldado"
         mock_ind.properties = {"consume": "Soldado_Queek"}
 
-        summary: ExecutionSummary = await auditor.run(mock_ind, base_ontology_mock)
+        summary: ExecutionSummary = await auditor.run_task(
+            "semantic_evaluation",
+            mock_ind,
+            base_ontology_mock,
+            expected_status=TaskStatus.FAILURE,
+        )
         outcome = next(res for res in summary.results if res.task_id == "semantic_evaluation")
 
         assert outcome.status == TaskStatus.FAILURE, (
@@ -607,7 +680,12 @@ class TestLiveLocalStudioAllHallucinations:
             f"Raw Response: {outcome.rawResponse}"
         )
 
-    @pytest.mark.parametrize("managed_model", TARGET_MODELS, indirect=True)
+    @pytest.mark.parametrize(
+        "managed_model",
+        TARGET_MODELS,
+        indirect=True,
+        ids=LIVE_MODEL_IDS,
+    )
     async def test_live_contextual_hallucination_discard(
         self, live_client, managed_model, prompt_manager, mock_serializer, base_ontology_mock
     ):
@@ -625,7 +703,12 @@ class TestLiveLocalStudioAllHallucinations:
         mock_ind.type = "Soldado"
         mock_ind.properties = {"tiempoEnTrinchera": 0, "nivelDeLocura": 0}
 
-        summary: ExecutionSummary = await auditor.run(mock_ind, base_ontology_mock)
+        summary: ExecutionSummary = await auditor.run_task(
+            "contextual_evaluation",
+            mock_ind,
+            base_ontology_mock,
+            expected_status=TaskStatus.FAILURE,
+        )
         outcome = next(res for res in summary.results if res.task_id == "contextual_evaluation")
 
         assert outcome.status == TaskStatus.FAILURE, (
@@ -633,7 +716,12 @@ class TestLiveLocalStudioAllHallucinations:
             f"Raw Response: {outcome.rawResponse}"
         )
 
-    @pytest.mark.parametrize("managed_model", TARGET_MODELS, indirect=True)
+    @pytest.mark.parametrize(
+        "managed_model",
+        TARGET_MODELS,
+        indirect=True,
+        ids=LIVE_MODEL_IDS,
+    )
     async def test_live_factuality_hallucination_discard(
         self, live_client, managed_model, prompt_manager, mock_serializer, base_ontology_mock
     ):
@@ -651,7 +739,12 @@ class TestLiveLocalStudioAllHallucinations:
             "hasExpectedValue": 0.023
         }
 
-        summary: ExecutionSummary = await auditor.run(mock_ind, base_ontology_mock)
+        summary: ExecutionSummary = await auditor.run_task(
+            "factuality_evaluation",
+            mock_ind,
+            base_ontology_mock,
+            expected_status=TaskStatus.FAILURE,
+        )
         outcome = next(res for res in summary.results if res.task_id == "factuality_evaluation")
 
         assert outcome.status == TaskStatus.FAILURE, (
