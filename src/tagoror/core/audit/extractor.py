@@ -18,12 +18,14 @@ class OntologyExtractor:
     _base_names = set()
 
     @classmethod
-    def extract(cls, file_path: str) -> list[Thing]:
+    def extract(cls, file_path: str | Path) -> list[Thing]:
         """
         Extract only ontology individuals.
         """
         cls._initialize_base_ontology()
-        ontology = OntologyExtractor._load_ontology(Path(file_path).resolve().as_uri())        
+        if type(file_path) == str:
+            file_path = Path(file_path)
+        ontology = OntologyExtractor._load_ontology(file_path.resolve().as_uri())        
         result = []
         for individual in ontology.individuals():
             if str(individual.name) not in cls._base_names:
