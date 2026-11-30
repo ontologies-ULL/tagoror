@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "aiolimiter>=1.2.1",
+    "dotenv>=0.9.9",
     "google-genai>=2.4.0",
     "instructor>=1.17.0",
     "matplotlib>=3.10.9",
