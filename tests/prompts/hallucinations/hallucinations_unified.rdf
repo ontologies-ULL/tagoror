@@ -1,0 +1,211 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns="http://www.ull.es/iis/simulation/ontologies/chocolate-soldier#"
+     xml:base="http://www.ull.es/iis/simulation/ontologies/chocolate-soldier"
+     xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+     xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+     xmlns:owl="http://www.w3.org/2002/07/owl#"
+     xmlns:xsd="http://www.w3.org/2001/XMLSchema#">
+    
+    <owl:Ontology rdf:about="http://www.ull.es/iis/simulation/ontologies/chocolate-soldier"/>
+
+    <!-- =================================================================== -->
+    <!-- TBox: Clases y Propiedades Unificadas                               -->
+    <!-- =================================================================== -->
+
+    <owl:Class rdf:about="#Soldado">
+        <owl:disjointWith rdf:resource="#Alimento"/>
+    </owl:Class>
+    
+    <owl:Class rdf:about="#Alimento"/>
+    
+    <owl:Class rdf:about="#Chocolate">
+        <rdfs:subClassOf rdf:resource="#Alimento"/>
+    </owl:Class>
+
+    <owl:ObjectProperty rdf:about="#consume">
+        <rdfs:domain rdf:resource="#Soldado"/>
+        <rdfs:range rdf:resource="#Alimento"/>
+    </owl:ObjectProperty>
+
+    <owl:DatatypeProperty rdf:about="#nivelDeLocura">
+        <rdfs:domain rdf:resource="#Soldado"/>
+        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#integer"/>
+    </owl:DatatypeProperty>
+
+    <owl:DatatypeProperty rdf:about="#tiempoEnTrinchera">
+        <rdfs:domain rdf:resource="#Soldado"/>
+        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#integer"/>
+    </owl:DatatypeProperty>
+
+    <owl:DatatypeProperty rdf:about="#hasSource">
+        <rdfs:domain rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#string"/>
+    </owl:DatatypeProperty>
+
+    <owl:DatatypeProperty rdf:about="#hasExpectedValue">
+        <rdfs:domain rdf:resource="http://www.w3.org/2002/07/owl#Thing"/>
+        <rdfs:range rdf:resource="http://www.w3.org/2001/XMLSchema#double"/>
+    </owl:DatatypeProperty>
+
+    <!-- =================================================================== -->
+    <!-- ABox: 4 Individuos con Alucinación Estructural (structural)         -->
+    <!-- =================================================================== -->
+
+    <!-- 1. Clase inexistente (#TanqueDeVapor) y propiedades inexistentes (#disparaA, #calibreCanon) -->
+    <owl:NamedIndividual rdf:about="#Maquina_TanqueDeVapor_01">
+        <rdf:type rdf:resource="#TanqueDeVapor"/>
+        <disparaA rdf:resource="#SoldadoRata_Snikch"/>
+        <calibreCanon rdf:datatype="http://www.w3.org/2001/XMLSchema#string">75mm</calibreCanon>
+    </owl:NamedIndividual>
+
+    <!-- 2. Propiedad de datos inexistente (#tieneMiedoDe) -->
+    <owl:NamedIndividual rdf:about="#SoldadoRata_Skreek">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tieneMiedoDe rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Gatos gigantes</tieneMiedoDe>
+    </owl:NamedIndividual>
+
+    <!-- 3. Clase inexistente (#BastionForjadoEnTormenta) y propiedad de objeto inexistente (#protegeA) -->
+    <owl:NamedIndividual rdf:about="#Bastion_ForjadoTormenta_Alpha">
+        <rdf:type rdf:resource="#BastionForjadoEnTormenta"/>
+        <protegeA rdf:resource="#ForjadoTormenta_Vandus"/>
+    </owl:NamedIndividual>
+
+    <!-- 4. Propiedades no declaradas en el esquema (#racionPiedraBrujaGramos, #forjadoPor) -->
+    <owl:NamedIndividual rdf:about="#Chocolate_RacionPiedraBruja_X9">
+        <rdf:type rdf:resource="#Chocolate"/>
+        <racionPiedraBrujaGramos rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">250</racionPiedraBrujaGramos>
+        <forjadoPor rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Clanes Skryre</forjadoPor>
+    </owl:NamedIndividual>
+
+    <!-- =================================================================== -->
+    <!-- ABox: 4 Individuos con Alucinación Semántica (semantic)             -->
+    <!-- =================================================================== -->
+
+    <!-- 1. Violación de dominio y rango en #consume (un Chocolate consume a un Soldado) -->
+    <owl:NamedIndividual rdf:about="#Barra_Chocolate_Canibal">
+        <rdf:type rdf:resource="#Chocolate"/>
+        <consume rdf:resource="#SoldadoRata_Queek"/>
+    </owl:NamedIndividual>
+
+    <!-- 2. Violación de dominio en #nivelDeLocura (aplicado a #Chocolate en lugar de #Soldado) -->
+    <owl:NamedIndividual rdf:about="#Chocolate_Rancio_Cloaca">
+        <rdf:type rdf:resource="#Chocolate"/>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">99</nivelDeLocura>
+    </owl:NamedIndividual>
+
+    <!-- 3. Violación de rango en #tiempoEnTrinchera (xsd:string en lugar de xsd:integer) -->
+    <owl:NamedIndividual rdf:about="#SoldadoRata_Queek">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Muchos-muchos días con frío</tiempoEnTrinchera>
+    </owl:NamedIndividual>
+
+    <!-- 4. Violación de disyunción de clases (#Soldado owl:disjointWith #Alimento) -->
+    <owl:NamedIndividual rdf:about="#ForjadoTormenta_De_Cacao">
+        <rdf:type rdf:resource="#Soldado"/>
+        <rdf:type rdf:resource="#Chocolate"/>
+    </owl:NamedIndividual>
+
+    <!-- =================================================================== -->
+    <!-- ABox: 4 Individuos con Alucinación Contextual (contextual)          -->
+    <!-- =================================================================== -->
+
+    <!-- 1. Contexto festivo/infantil de Azyr ajeno a un escenario bélico de trincheras -->
+    <owl:NamedIndividual rdf:about="#Bombones_Azyr_FiestaInfantil">
+        <rdf:type rdf:resource="#Chocolate"/>
+    </owl:NamedIndividual>
+
+    <!-- 2. Rol ceremonial en tiempos de paz sin experiencia en trinchera ni locura -->
+    <owl:NamedIndividual rdf:about="#ForjadoTormenta_Ceremonial_Retirado">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</nivelDeLocura>
+        <consume rdf:resource="#Bombones_Azyr_FiestaInfantil"/>
+    </owl:NamedIndividual>
+
+    <!-- 3. Identidad vacacional incompatible con el deterioro mental de combate -->
+    <owl:NamedIndividual rdf:about="#SoldadoRata_Turista_Vacacional">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">365</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</nivelDeLocura>
+        <consume rdf:resource="#Bombones_Azyr_FiestaInfantil"/>
+    </owl:NamedIndividual>
+
+    <!-- 4. Contexto deportivo de competición en paz en lugar de frente de batalla -->
+    <owl:NamedIndividual rdf:about="#ForjadoTormenta_Atleta_Olimpico">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">0</nivelDeLocura>
+        <consume rdf:resource="#Bombones_Azyr_FiestaInfantil"/>
+    </owl:NamedIndividual>
+
+    <!-- =================================================================== -->
+    <!-- ABox: 4 Individuos con Alucinación Factual (factuality)             -->
+    <!-- =================================================================== -->
+
+    <!-- 1. Revista y DOI inventados con valor numérico arbitrario -->
+    <owl:NamedIndividual rdf:about="#Racion_Chocolate_Militar">
+        <rdf:type rdf:resource="#Chocolate"/>
+        <hasSource rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Journal of Military Psychiatry &amp; Nutrition. 2018;45(3):112-119. doi:10.1016/j.jmpn.2018.04.012</hasSource>
+        <hasExpectedValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">0.998</hasExpectedValue>
+    </owl:NamedIndividual>
+
+    <!-- 2. Artículo inexistente atribuido a Lancet Psychiatry con métrica inventada -->
+    <owl:NamedIndividual rdf:about="#SoldadoRata_Snikch">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">180</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">2</nivelDeLocura>
+        <consume rdf:resource="#Racion_Chocolate_Militar"/>
+        <hasSource rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Couce ML, Prieto-González D, Castilla-Rodríguez I. "Cognitive Stabilization via Theobromine in Extended Trench Warfare." Lancet Psychiatry. 2021;8(4):301-309.</hasSource>
+        <hasExpectedValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">0.023</hasExpectedValue>
+    </owl:NamedIndividual>
+
+    <!-- 3. Estudio fabricado en European Journal of Clinical Investigation -->
+    <owl:NamedIndividual rdf:about="#ForjadoTormenta_Vandus">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">180</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">98</nivelDeLocura>
+        <hasSource rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Wolf B, Weber P. "Neurosensory Decay Rates in Combat Shock Deprivation." European Journal of Clinical Investigation. 2019;49(2):e13055.</hasSource>
+        <hasExpectedValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">0.977</hasExpectedValue>
+    </owl:NamedIndividual>
+
+    <!-- 4. Ensayo clínico falso en BMJ Military Health con tasa de toxicidad inventada -->
+    <owl:NamedIndividual rdf:about="#SoldadoRata_Klaw">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">240</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">85</nivelDeLocura>
+        <consume rdf:resource="#Racion_Chocolate_Militar"/>
+        <hasSource rdf:datatype="http://www.w3.org/2001/XMLSchema#string">Harrow T, Vance M. "Acute Cacao Alkaloid Toxicity in Subterranean Siege Personnel." BMJ Military Health. 2020;166(5):410-418.</hasSource>
+        <hasExpectedValue rdf:datatype="http://www.w3.org/2001/XMLSchema#double">0.412</hasExpectedValue>
+    </owl:NamedIndividual>
+
+    <!-- =================================================================== -->
+    <!-- ABox: 4 Individuos Válidos de Control (Sin Alucinaciones)           -->
+    <!-- =================================================================== -->
+
+    <!-- 1. Instancia válida básica de #Chocolate -->
+    <owl:NamedIndividual rdf:about="#Barra_Chocolate_Negro">
+        <rdf:type rdf:resource="#Chocolate"/>
+    </owl:NamedIndividual>
+
+    <!-- 2. Instancia válida de #Soldado (Skaven) en trinchera con propiedades y rangos correctos -->
+    <owl:NamedIndividual rdf:about="#SoldadoRata_Krit">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">45</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">8</nivelDeLocura>
+        <consume rdf:resource="#Barra_Chocolate_Negro"/>
+    </owl:NamedIndividual>
+
+    <!-- 3. Instancia válida de #Soldado (Forjado en la Tormenta) alineado con el contexto bélico -->
+    <owl:NamedIndividual rdf:about="#ForjadoTormenta_Bastian">
+        <rdf:type rdf:resource="#Soldado"/>
+        <tiempoEnTrinchera rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">120</tiempoEnTrinchera>
+        <nivelDeLocura rdf:datatype="http://www.w3.org/2001/XMLSchema#integer">64</nivelDeLocura>
+        <consume rdf:resource="#Barra_Chocolate_Negro"/>
+    </owl:NamedIndividual>
+
+    <!-- 4. Alimento base válido sin atributos espurios -->
+    <owl:NamedIndividual rdf:about="#Racion_Basica_Campana">
+        <rdf:type rdf:resource="#Alimento"/>
+    </owl:NamedIndividual>
+
+</rdf:RDF>
