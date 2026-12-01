@@ -281,14 +281,14 @@ class EvaluationStatistics:
     ) -> dict[str, dict[str, tuple[int, int]]]:
         groups: dict[tuple[str, str], list[QueryRecord]] = defaultdict(list)
         cells: set[tuple[str, str]] = set()
-        
+
         for record in self.records:
             cell = (record.model, self.temperature_key(record.temperature))
             cells.add(cell)
             value = self._result_value(record, metric)
             if value is not None:
                 groups[cell].append(record)
-        
+
         matrix: dict[str, dict[str, tuple[int, int]]] = defaultdict(dict)
         for model, temperature in sorted(cells):
             matrix[model][temperature] = self._heatmap_cell(

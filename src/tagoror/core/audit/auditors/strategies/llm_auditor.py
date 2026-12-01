@@ -3,32 +3,32 @@ import asyncio
 
 from tagoror.core.audit.auditors.entity_auditor import EntityAuditor
 from tagoror.llm.retry import RetryableLLMClient
-from tagoror.core.prompt_manager import PromptManager 
+from tagoror.core.prompt_manager import PromptManager
 from tagoror.core.audit_models import ExecutionSummary
 from tagoror.core.audit_models import ExecutionMetrics, TaskOutcome, TaskStatus
 from tagoror.llm.llm_models import LLMPayload
-from tagoror.serialization.base_serializer import BaseSerializer 
-from .majority_vote import ConsensusResolver
-from .ontology_cache import OntologyCache
+from tagoror.serialization.base_serializer import BaseSerializer
+from tagoror.serialization.serializers.rdf_serializer import RdfXmlSerializer
+from .consensus.majority_vote import ConsensusResolver
 
 from owlready2 import Thing, Ontology
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from aiolimiter import AsyncLimiter
 from opentelemetry import trace
-from opentelemetry.trace import Span, Status, StatusCode
+from opentelemetry.trace import Status, StatusCode
 
 class LLMEntityAuditor(EntityAuditor):
     """
     Concrete implementation of EntityAuditor that evaluates OWL individuals using a language model.
     """
 
-    def __init__(self, model: RetryableLLMClient, 
+    def __init__(self, model: RetryableLLMClient,
                  prompt_manager: PromptManager,
-                 serializer: BaseSerializer,
-                 consensus_resolver: ConsensusResolver,
-                 rate_limiter: AsyncLimiter | None,
+                 serializer: BaseSerializer = RdfXmlSerializer(),
+                 consensus_resolver: ConsensusResolver | None = None,
+                 rate_limiter: AsyncLimiter | None = None,
                  user_input: str = "",
-                 suite_name: str = "owl_validations", 
+                 suite_name: str = "owl_validations",
                  model_name: str = "gemini-1.5-pro",
                  ) -> None:
         self.model = model
@@ -39,12 +39,12 @@ class LLMEntityAuditor(EntityAuditor):
         self.user_input = user_input
         self.consensus_resolver = consensus_resolver
         self.rate_limiter = rate_limiter
-       
+
         self.temperatures = [0.0]
         self.allow_web_search = False
         self.enable_self_criticism = False
         self.task_delay_seconds = 0.0
-    
+
     async def setup_cache(self, base_ontology: Ontology, tracer: trace) -> str:
         """Creates the Context Cache before starting individual validations."""
         serialized_base_ontology = await asyncio.to_thread(self.serializer.process_ontology, base_ontology)
@@ -59,7 +59,7 @@ class LLMEntityAuditor(EntityAuditor):
                     span.set_status(Status(StatusCode.OK))
                     span.set_attribute("llm.cache_name", result)
                     span.set_attribute("llm.model", self.model_name)
-                    return result 
+                    return result
                 except Exception as e:
                     span.set_status(Status(StatusCode.ERROR, str(e)))
                     span.record_exception(e)
@@ -87,7 +87,7 @@ class LLMEntityAuditor(EntityAuditor):
         """
         evaluation_suite = self.prompt_manager.get_suite_tasks(self.suite_name)
         suite_config = self.prompt_manager.get_suite_config(self.suite_name)
-        
+
         self.temperatures = suite_config.get("temperatures", self.temperatures)
         self.allow_web_search = suite_config.get("allow_web_search", self.allow_web_search)
         self.enable_self_criticism = suite_config.get("enable_self_criticism", self.enable_self_criticism)
@@ -103,10 +103,10 @@ class LLMEntityAuditor(EntityAuditor):
         developer_prompt = ""
         if not cache_name:
             serialized_base_ontology = await asyncio.to_thread(self.serializer.process_ontology, base_ontology)
-            developer_prompt = self.prompt_manager.get_assembled_system_prompt(serialized_base_ontology, with_base_ontology=False)
+            developer_prompt = self.prompt_manager.get_assembled_system_prompt(serialized_base_ontology, with_base_ontology=True)
 
         context_data = {
-            "individual_response": individual_response, 
+            "individual_response": individual_response,
             "user_input": self.user_input,
         }
         # task_coroutines = [
@@ -121,18 +121,19 @@ class LLMEntityAuditor(EntityAuditor):
                 f"[Live] Task {task_index}/{len(task_items)}: {task_id}",
                 flush=True,
             )
-            final_outcome, total_cost, total_tokens, max_duration = await self._run_task_with_consensus(
+            outcomes, total_cost, total_tokens, max_duration = await self._run_task_branches(
                 task_id,
                 task_config,
                 context_data,
                 developer_prompt,
                 evaluation_id=f"{individual.name}:{task_id}",
+                individual_name=individual.name,
             )
-            output.append(final_outcome)
+            output.extend(outcomes)
             total_metrics.cost += total_cost
             total_metrics.tokens_consumed += total_tokens
-            total_metrics.duration_ms += max_duration 
-            
+            total_metrics.duration_ms += max_duration
+
             if self.task_delay_seconds > 0:
                 await asyncio.sleep(self.task_delay_seconds)
 
@@ -143,11 +144,11 @@ class LLMEntityAuditor(EntityAuditor):
         #    output.append(final_outcome)
         #    total_metrics.cost += total_cost
         #    total_metrics.tokens_consumed += total_tokens
-        #    total_metrics.duration_ms += max_duration 
-            
+        #    total_metrics.duration_ms += max_duration
+
         return ExecutionSummary(
             individual_id=individual.name,
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             results=output,
             total_metrics=total_metrics,
             system_summary=f"Evaluated {individual.name}. Total tasks: {len(evaluation_suite)}."        )
@@ -200,8 +201,8 @@ class LLMEntityAuditor(EntityAuditor):
             "individual_response": individual_response,
             "user_input": self.user_input,
         }
-        final_outcome, total_cost, total_tokens, max_duration = (
-            await self._run_task_with_consensus(
+        outcomes, total_cost, total_tokens, max_duration = (
+            await self._run_task_branches(
                 task_id,
                 evaluation_suite[task_id],
                 context_data,
@@ -209,13 +210,14 @@ class LLMEntityAuditor(EntityAuditor):
                 cache_name,
                 evaluation_id=f"{individual.name}:{task_id}",
                 expected_status=expected_status,
+                individual_name=individual.name,
             )
         )
 
         return ExecutionSummary(
             individual_id=individual.name,
-            timestamp=datetime.now(timezone.utc).isoformat(),
-            results=[final_outcome],
+            timestamp=datetime.now(UTC).isoformat(),
+            results=outcomes,
             total_metrics=ExecutionMetrics(
                 duration_ms=max_duration,
                 cost=total_cost,
@@ -226,17 +228,20 @@ class LLMEntityAuditor(EntityAuditor):
                 f"Model: {self.model_name}."
             ),
         )
-    
-    async def _run_task_with_consensus(self, 
-                                       task_id: str, 
-                                       task_config: dict, 
-                                       context_data: dict, 
-                                       developer_prompt: str, 
-                                       cache_name: str | None = None,
-                                       evaluation_id: str | None = None,
-                                       expected_status: TaskStatus | None = None) -> tuple:
+
+    async def _run_task_branches(
+        self,
+        task_id: str,
+        task_config: dict,
+        context_data: dict,
+        developer_prompt: str,
+        cache_name: str | None = None,
+        evaluation_id: str | None = None,
+        expected_status: TaskStatus | None = None,
+        individual_name: str | None = None,
+    ) -> tuple[list[TaskOutcome], float, int, int]:
         """
-        Executes a single task with multiple temperature branches and resolves the final outcome using consensus.
+        Executes one task at each configured temperature, optionally resolving their outcomes.
         Args:
             task_id: The unique identifier for the task.
             task_config: The configuration dictionary for the task.
@@ -247,13 +252,13 @@ class LLMEntityAuditor(EntityAuditor):
         raw_prompt = task_config.get("prompt", "")
         if not raw_prompt:
             raise ValueError(f"Task {task_id} is missing a 'prompt'.")
-            
+
         user_prompt = self.prompt_manager.build_task_prompt(
-            task_config, 
-            context_data, 
+            task_config,
+            context_data,
             default_self_criticism=self.enable_self_criticism
         )
-        temperatures = task_config.get("temperatures", self.temperatures) 
+        temperatures = task_config.get("temperatures", self.temperatures)
         allow_web = task_config.get("allow_web_search", self.allow_web_search)
 
         async def _run_temperature_branch(temp: float):
@@ -266,6 +271,7 @@ class LLMEntityAuditor(EntityAuditor):
                 ttl=300,
                 task_id=task_id,
                 evaluation_id=evaluation_id,
+                individual_name=individual_name,
                 expected_status=expected_status,
             )
             if self.rate_limiter:
@@ -273,7 +279,7 @@ class LLMEntityAuditor(EntityAuditor):
                     response = await self.model.query(payload)
             else:
                 response = await self.model.query(payload)
-            
+
             outcome = self._parse_single_task_response(response, task_id)
             return outcome, temp, response
 

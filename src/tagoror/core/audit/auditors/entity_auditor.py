@@ -1,10 +1,8 @@
 from abc import ABC, abstractmethod
-from typing import Any
 
 from tagoror.core.audit_models import ExecutionSummary
 
 from owlready2 import Thing, Ontology
-from opentelemetry import trace 
 
 class EntityAuditor(ABC):
     """

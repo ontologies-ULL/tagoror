@@ -1,5 +1,5 @@
 from collections import Counter
-from tagoror.core.audit_models import TaskOutcome, TaskStatus
+from tagoror.core.audit_models import TaskOutcome
 
 class ConsensusResolver:
     """
@@ -26,7 +26,7 @@ class ConsensusResolver:
         majority_status = vote_counts[0][0]
         majority_findings = []
         winning_raw_response = None
-        
+
         for outcome, _ in branch_results:
             if outcome.status == majority_status:
                 majority_findings.extend(outcome.findings)
