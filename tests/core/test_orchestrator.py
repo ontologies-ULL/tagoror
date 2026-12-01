@@ -10,7 +10,7 @@ These tests verify the core responsibilities of the orchestrator under extreme c
 import asyncio
 import random
 import pytest
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from unittest.mock import AsyncMock, MagicMock
 
 # Import domain models and classes
@@ -40,7 +40,7 @@ def make_success_summary(individual_id: str) -> ExecutionSummary:
     """
     return ExecutionSummary(
         individual_id=individual_id,
-        timestamp=datetime.now(timezone.utc).isoformat(),
+        timestamp=datetime.now(UTC).isoformat(),
         results=[
             TaskOutcome(task_id="test_task", status=TaskStatus.SUCCESS, findings=["OK"])
         ],
@@ -63,7 +63,7 @@ class TestEntityOrchestratorExtreme:
         """
         mock_auditor = AsyncMock(spec=EntityAuditor)
         mock_ontology = MagicMock()
-        
+
         orchestrator = EntityOrchestrator(strategy=mock_auditor)
         results = await orchestrator.process([], mock_ontology)
 
@@ -80,7 +80,7 @@ class TestEntityOrchestratorExtreme:
         """
         mock_auditor = AsyncMock(spec=EntityAuditor)
         mock_ontology = MagicMock()
-        
+
         entities = [
             make_mock_thing("Entity_1"),
             make_mock_thing("Entity_2"),
@@ -89,7 +89,7 @@ class TestEntityOrchestratorExtreme:
 
         async def mock_run(entity, base_ontology):
             return make_success_summary(entity.individual_id)
-            
+
         mock_auditor.run.side_effect = mock_run
 
         orchestrator = EntityOrchestrator(strategy=mock_auditor)
@@ -97,15 +97,15 @@ class TestEntityOrchestratorExtreme:
 
         assert len(results) == 3
         assert mock_auditor.run.call_count == 3
-        
+
         call_args = mock_auditor.run.call_args_list
-        
+
         assert call_args[0].args[0].individual_id == "Entity_1"
         assert call_args[0].args[1] == mock_ontology
-        
+
         assert call_args[1].args[0].individual_id == "Entity_2"
         assert call_args[1].args[1] == mock_ontology
-        
+
         assert call_args[2].args[0].individual_id == "Entity_3"
         assert call_args[2].args[1] == mock_ontology
 
@@ -166,7 +166,7 @@ class TestEntityOrchestratorExtreme:
         """
         mock_auditor = AsyncMock(spec=EntityAuditor)
         mock_ontology = MagicMock()
-        
+
         TOTAL_ENTITIES = 100
         entities = [make_mock_thing(f"Entity_{i}") for i in range(TOTAL_ENTITIES)]
 
@@ -179,9 +179,9 @@ class TestEntityOrchestratorExtreme:
                     KeyError("Missing configuration key")
                 ]
                 raise random.choice(exceptions)
-            
+
             return make_success_summary(entity.individual_id)
-            
+
         mock_auditor.run.side_effect = chaotic_mock_run
 
         orchestrator = EntityOrchestrator(strategy=mock_auditor)
@@ -189,10 +189,10 @@ class TestEntityOrchestratorExtreme:
 
         assert len(results) == TOTAL_ENTITIES
         assert mock_auditor.run.call_count == TOTAL_ENTITIES
-        
+
         success_count = sum(1 for r in results if r.is_successful())
         failure_count = sum(1 for r in results if not r.is_successful())
-        
+
         assert success_count == 50
         assert failure_count == 50
 
@@ -205,7 +205,7 @@ class TestEntityOrchestratorExtreme:
         """
         mock_auditor = AsyncMock(spec=EntityAuditor)
         mock_ontology = MagicMock()
-        
+
         entities = [make_mock_thing(f"Entity_{i}") for i in range(10)]
 
         mock_auditor.run.side_effect = Exception("General system failure")
@@ -215,7 +215,7 @@ class TestEntityOrchestratorExtreme:
 
         assert len(results) == 10
         assert mock_auditor.run.call_count == 10
-        
+
         for summary in results:
             assert summary.is_successful() is False
             assert summary.results[0].task_id == "orchestration_error"
@@ -230,12 +230,12 @@ class TestEntityOrchestratorExtreme:
         """
         mock_auditor = AsyncMock(spec=EntityAuditor)
         mock_ontology = MagicMock()
-        
+
         entity = make_mock_thing("Timeout_Entity")
 
         async def timeout_mock_run(entity, base_ontology):
-            raise asyncio.TimeoutError("The LLM took too long to respond")
-            
+            raise TimeoutError("The LLM took too long to respond")
+
         mock_auditor.run.side_effect = timeout_mock_run
 
         orchestrator = EntityOrchestrator(strategy=mock_auditor)
@@ -243,7 +243,7 @@ class TestEntityOrchestratorExtreme:
 
         assert len(results) == 1
         summary = results[0]
-        
+
         assert summary.is_successful() is False
         assert summary.results[0].task_id == "orchestration_error"
         assert "The LLM took too long to respond" in summary.results[0].findings[0]
@@ -257,16 +257,16 @@ class TestEntityOrchestratorExtreme:
         """
         mock_auditor = AsyncMock(spec=EntityAuditor)
         mock_ontology = MagicMock()
-        
+
         entity = make_mock_thing("Telemetry_Entity")
         simulated_error = ValueError("Database connection lost")
-        
+
         mock_auditor.run.side_effect = simulated_error
 
         mock_tracer = MagicMock()
         mock_span = MagicMock()
         mock_tracer.start_as_current_span.return_value.__enter__.return_value = mock_span
-        
+
         orchestrator = EntityOrchestrator(strategy=mock_auditor)
         orchestrator._tracer = mock_tracer # Override internal tracer
 
@@ -274,7 +274,7 @@ class TestEntityOrchestratorExtreme:
 
         mock_span.set_status.assert_called_once()
         mock_span.record_exception.assert_called_once_with(simulated_error)
-        
+
         call_args = mock_span.set_attribute.call_args_list
         attributes_set = [args[0][0] for args in call_args]
         assert "error.stacktrace" in attributes_set
@@ -289,7 +289,7 @@ class TestEntityOrchestratorExtreme:
         """
         mock_auditor = AsyncMock(spec=EntityAuditor)
         mock_ontology = MagicMock()
-        
+
         # Order matters
         entities = [
             make_mock_thing("Entity_First"),
@@ -305,9 +305,9 @@ class TestEntityOrchestratorExtreme:
                 await asyncio.sleep(0.05)
             else:
                 await asyncio.sleep(0.01)
-                
+
             return make_success_summary(entity.individual_id)
-            
+
         mock_auditor.run.side_effect = randomized_delay_mock_run
 
         orchestrator = EntityOrchestrator(strategy=mock_auditor)

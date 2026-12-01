@@ -80,11 +80,11 @@ def reset_base_ontology():
 
 @pytest.fixture
 def setup_ontologies(mocker):
-    def _setup_mock(base, target): 
+    def _setup_mock(base, target):
         mock = mocker.patch("tagoror.core.audit.extractor.get_ontology")
         mock.return_value.load.side_effect = [base, target]
         return mock
-    return _setup_mock 
+    return _setup_mock
 
 # ---------------------------------------------------------------------------
 # Tests: extract() – unit tests with mocked loader

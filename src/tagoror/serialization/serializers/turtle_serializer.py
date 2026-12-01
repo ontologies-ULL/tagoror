@@ -32,7 +32,7 @@ class TurtleSerializer(BaseSerializer):
                 return result
             except Exception as error:
                 span.set_status(Status(status_code=StatusCode.ERROR, description=str(error)))
-                
+
                 raise
 
     def process_individual(self, individual: Thing) -> str:
@@ -52,16 +52,15 @@ class TurtleSerializer(BaseSerializer):
                 subject_iri = URIRef(individual.iri)
                 full_graph = default_world.as_rdflib_graph()
                 individual_graph = Graph()
-                
+
                 for entity, relationship, target in full_graph.triples((subject_iri, None, None)):
                     individual_graph.add((entity, relationship, target))
-                
+
                 result = individual_graph.serialize(format="turtle", subject=subject_iri, graph=full_graph)
                 span.set_status(Status(status_code=StatusCode.OK))
                 return result
             except Exception as error:
                 span.set_status(Status(status_code=StatusCode.ERROR, description=str(error)))
-                
+
                 raise
-        
-            
+

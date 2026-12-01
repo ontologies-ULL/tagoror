@@ -48,14 +48,14 @@ from tagoror.core.audit_models import ExecutionSummary, TaskStatus, TaskOutcome,
 from tagoror.core.audit.audit_service import OntologyAuditor as Pipeline
 from tagoror.core.audit.orchestrator import EntityDispatcher as EntityOrchestrator
 from tagoror.core.audit.auditors.strategies.llm_auditor import LLMEntityAuditor
-from tagoror.core.audit.auditors.strategies.majority_vote import ConsensusResolver
+from tagoror.core.audit.auditors.strategies.consensus.majority_vote import ConsensusResolver
 from tagoror.core.prompt_manager import PromptManager
 from tagoror.core.audit import extractor as extractor_module
 from tagoror.serialization.serializers.turtle_serializer import TurtleSerializer
 from tagoror.llm.retry import RetryableLLMClient
 from tagoror.llm.config import RetryPolicyConfig, BackoffStrategy
 from tagoror.llm.llm_models import LLMPayload, LLMResponse
-from tagoror.exceptions import TransientNetworkException, LLMParseException
+from tagoror.exceptions import TransientNetworkException
 
 
 # ============================================================================
@@ -70,13 +70,13 @@ def real_ontology():
     """
     current_dir = Path(__file__).parent
     ontology_path = current_dir.parent / "ontologies" / "osdi_CU1_P1_S1_M1.rdf"
-    
+
     if not ontology_path.exists():
         ontology_path = Path("tests/ontologies/osdi_CU1_P1_S1_M1.rdf")
-        
+
     if not ontology_path.exists():
         pytest.fail(f"Required test ontology not found at {ontology_path.absolute()}")
-        
+
     onto = get_ontology(ontology_path.resolve().as_uri()).load()
     return onto
 
@@ -111,11 +111,11 @@ def prompt_manager(tmp_path):
             }
         }
     }
-    
+
     prompts_file = tmp_path / "prompts.yaml"
     with open(prompts_file, "w", encoding="utf-8") as f:
         yaml.dump(prompts_content, f)
-        
+
     return PromptManager(file_path=str(prompts_file))
 
 
@@ -155,16 +155,16 @@ class ScriptedLLMClient:
 
     async def query(self, payload: LLMPayload) -> LLMResponse:
         self.call_history.append(payload)
-        
+
         if self.router:
             resp = self.router(payload)
             if isinstance(resp, Exception):
                 raise resp
             return resp
-            
+
         if not self.responses:
             raise RuntimeError("ScriptedLLMClient has run out of predefined responses/exceptions.")
-        
+
         next_resp = self.responses.pop(0)
         if isinstance(next_resp, Exception):
             raise next_resp
@@ -197,7 +197,7 @@ async def test_successful_pipeline_execution_flow(monkeypatch, real_ontology, pr
     """
     all_individuals = list(real_ontology.individuals())
     assert len(all_individuals) >= 2, "The real ontology must contain at least 2 individuals for this test."
-    
+
     target_individuals = all_individuals[:2]
     ind1_name = target_individuals[0].name
     ind2_name = target_individuals[1].name
@@ -216,7 +216,7 @@ async def test_successful_pipeline_execution_flow(monkeypatch, real_ontology, pr
     base_client = ScriptedLLMClient(router=router)
     retry_config = RetryPolicyConfig(max_retries=1, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(base_client, config=retry_config)
-    
+
     consensus_resolver = ConsensusResolver()
     auditor = LLMEntityAuditor(
         model=retryable_client,
@@ -226,20 +226,20 @@ async def test_successful_pipeline_execution_flow(monkeypatch, real_ontology, pr
         rate_limiter=rate_limiter,
         suite_name="owl_validations"
     )
-    
+
     orchestrator = EntityOrchestrator(strategy=auditor)
     pipeline = Pipeline(orchestrator=orchestrator)
 
     summaries = await pipeline.execute("fake_ontology_path.rdf")
 
     assert len(summaries) == 2
-    
+
     summary_ind1 = next(s for s in summaries if s.individual_id == ind1_name)
     summary_ind2 = next(s for s in summaries if s.individual_id == ind2_name)
-    
+
     assert summary_ind1.is_successful() is True
     assert len(summary_ind1.results) == 2
-    
+
     assert summary_ind2.is_successful() is False
     structural_result = next(r for r in summary_ind2.results if r.task_id == "structural_evaluation")
     assert structural_result.status == TaskStatus.FAILURE
@@ -258,11 +258,11 @@ async def test_transient_error_recovery_on_last_attempt(real_ontology, prompt_ma
         TransientNetworkException("Service Unavailable (503)"),
         make_success_response(["Clean layout"], "success")
     ]
-    
+
     base_client = ScriptedLLMClient(responses)
     retry_config = RetryPolicyConfig(max_retries=3, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(base_client, config=retry_config)
-    
+
     consensus_resolver = ConsensusResolver()
     prompt_manager._prompts["evaluation_suites"]["owl_validations"] = {
         "structural_evaluation": {"prompt": "Check {individual_response}", "temperatures": [0.2]}
@@ -295,16 +295,16 @@ async def test_transient_error_exhaustion_propagates_exception(real_ontology, pr
         TransientNetworkException("API server is completely dead"),
         TransientNetworkException("API server is completely dead")
     ]
-    
+
     base_client = ScriptedLLMClient(responses)
     retry_config = RetryPolicyConfig(max_retries=3, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(base_client, config=retry_config)
-    
+
     consensus_resolver = ConsensusResolver()
     prompt_manager._prompts["evaluation_suites"]["owl_validations"] = {
         "configurations": {"temperatures": [0.2], "allow_web_search": False},
         "structural_evaluation": {"prompt": "Check {individual_response}"}
-    }    
+    }
     auditor = LLMEntityAuditor(
         model=retryable_client,
         prompt_manager=prompt_manager,
@@ -316,7 +316,7 @@ async def test_transient_error_exhaustion_propagates_exception(real_ontology, pr
 
     with pytest.raises(TransientNetworkException) as exc_info:
         await auditor.run(individual, real_ontology)
-        
+
     assert "API server is completely dead" in str(exc_info.value)
 
 
@@ -333,18 +333,18 @@ async def test_auditor_handles_json_decode_error_gracefully(real_ontology, promp
         duration_ms=25,
         cost=0.000005
     )
-    
+
     base_client = ScriptedLLMClient([corrupted_response])
     retry_config = RetryPolicyConfig(max_retries=1, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(base_client, config=retry_config)
-    
+
     consensus_resolver = ConsensusResolver()
     prompt_manager._prompts["evaluation_suites"]["owl_validations"]["configurations"]["temperatures"] = [0.2]
     prompt_manager._prompts["evaluation_suites"]["owl_validations"] = {
         "configurations": {"temperatures": [0.2], "allow_web_search": False},
         "structural_evaluation": {"prompt": "Check {individual_response}"}
     }
-    
+
     auditor = LLMEntityAuditor(
         model=retryable_client,
         prompt_manager=prompt_manager,
@@ -355,7 +355,7 @@ async def test_auditor_handles_json_decode_error_gracefully(real_ontology, promp
     )
 
     summary = await auditor.run(individual, real_ontology)
-    
+
     assert summary.is_successful() is False
     task_outcome = summary.results[0]
     assert task_outcome.status == TaskStatus.FAILURE
@@ -390,7 +390,7 @@ async def test_consensus_resolver_tie_fallback_assigned_properly(real_ontology, 
     base_client = ScriptedLLMClient(router=router)
     retry_config = RetryPolicyConfig(max_retries=1, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(base_client, config=retry_config)
-    
+
     consensus_resolver = ConsensusResolver()
     auditor = LLMEntityAuditor(
         model=retryable_client,
@@ -402,11 +402,11 @@ async def test_consensus_resolver_tie_fallback_assigned_properly(real_ontology, 
     )
 
     summary = await auditor.run(individual, real_ontology)
-    
+
     structural_result = next(r for r in summary.results if r.task_id == "structural_evaluation")
     assert structural_result.status == TaskStatus.FAILURE
     assert "CONSENSUS FAILURE" in structural_result.findings[0]
-    
+
     assert call_counts["temp_0.2"] == 1
     assert call_counts["temp_0.4"] == 1
     assert call_counts["fallback_0.0"] == 1
@@ -425,17 +425,17 @@ async def test_consensus_discards_minority_findings(real_ontology, prompt_manage
         make_success_response(["Error B"], "failure"),
         make_success_response([], "success")
     ]
-    
+
     base_client = ScriptedLLMClient(responses)
     retry_config = RetryPolicyConfig(max_retries=1, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(base_client, config=retry_config)
-    
+
     consensus_resolver = ConsensusResolver()
     prompt_manager._prompts["evaluation_suites"]["owl_validations"] = {
         "configurations": {"temperatures": [0.2, 0.4, 0.6], "allow_web_search": False},
         "structural_evaluation": {"prompt": "Check {individual_response}"}
     }
-    
+
     auditor = LLMEntityAuditor(
         model=retryable_client,
         prompt_manager=prompt_manager,
@@ -446,10 +446,10 @@ async def test_consensus_discards_minority_findings(real_ontology, prompt_manage
     )
 
     summary = await auditor.run(individual, real_ontology)
-    
+
     assert len(summary.results) == 1
     final_result = summary.results[0]
-    
+
     assert final_result.status == TaskStatus.FAILURE
     assert "Error A" in final_result.findings
     assert "Error B" in final_result.findings
@@ -463,7 +463,7 @@ async def test_orchestrator_catastrophic_auditor_failure_fallback(monkeypatch, r
     """
     all_individuals = list(real_ontology.individuals())
     assert len(all_individuals) >= 2
-    
+
     target_individuals = all_individuals[:2]
     ind1_name = target_individuals[0].name
     ind2_name = target_individuals[1].name
@@ -471,7 +471,7 @@ async def test_orchestrator_catastrophic_auditor_failure_fallback(monkeypatch, r
     async def mocked_run(individual: Thing, base_ontology: Ontology) -> ExecutionSummary:
         if individual.name == ind1_name:
             raise ValueError(f"Catastrophic runtime crash on {ind1_name} serialization")
-        
+
         return ExecutionSummary(
             individual_id=individual.name,
             timestamp=datetime.now().isoformat(),
@@ -484,7 +484,7 @@ async def test_orchestrator_catastrophic_auditor_failure_fallback(monkeypatch, r
     base_client = ScriptedLLMClient([])
     retry_config = RetryPolicyConfig(max_retries=1, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(base_client, config=retry_config)
-    
+
     auditor = LLMEntityAuditor(
         model=retryable_client,
         prompt_manager=prompt_manager,
@@ -493,20 +493,20 @@ async def test_orchestrator_catastrophic_auditor_failure_fallback(monkeypatch, r
         rate_limiter=rate_limiter,
         suite_name="owl_validations"
     )
-    
+
     monkeypatch.setattr(auditor, "run", mocked_run)
     orchestrator = EntityOrchestrator(strategy=auditor)
 
     summaries = await orchestrator.process(target_individuals, real_ontology)
-    
+
     assert len(summaries) == 2
     summary_ind1 = next(s for s in summaries if s.individual_id == ind1_name)
     summary_ind2 = next(s for s in summaries if s.individual_id == ind2_name)
-    
+
     assert summary_ind1.is_successful() is False
     assert summary_ind1.results[0].task_id == "orchestration_error"
     assert f"Catastrophic runtime crash on {ind1_name} serialization" in summary_ind1.results[0].findings[0]
-    
+
     assert summary_ind2.is_successful() is True
     assert summary_ind2.results[0].task_id == "structural"
 
@@ -533,28 +533,28 @@ async def test_extreme_concurrency_simulates_massive_load(monkeypatch, real_onto
     """
     PROVES/WARNING: The Orchestrator's `asyncio.gather(*tasks)` design is unbounded.
     """
-    MASSIVE_AMOUNT = 200 
-    
+    MASSIVE_AMOUNT = 200
+
     class SimpleFakeThing:
         def __init__(self, name):
             self.name = name
             self.iri = f"http://example.org/{name}"
-            
+
         @property
         def individual_id(self):
             return self.name
-            
+
     individuals = [SimpleFakeThing(f"Entity_{i}") for i in range(MASSIVE_AMOUNT)]
-    
+
     monkeypatch.setattr(extractor_module.OntologyExtractor, "extract", staticmethod(lambda x: individuals))
     monkeypatch.setattr(extractor_module.OntologyExtractor, "get_base_ontology", staticmethod(lambda: real_ontology))
-        
+
     client = ScriptedLLMClient(router=lambda p: make_success_response(["ok"]))
     retry_config = RetryPolicyConfig(max_retries=1, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
     retryable_client = RetryableLLMClient(client, config=retry_config)
-    
+
     monkeypatch.setattr(serializer, "process_individual", lambda ind: f"<http://example.org/{ind.name}> a owl:Thing .")
-    
+
     consensus_resolver = ConsensusResolver()
     auditor = LLMEntityAuditor(
         model=retryable_client,
@@ -564,10 +564,10 @@ async def test_extreme_concurrency_simulates_massive_load(monkeypatch, real_onto
         rate_limiter=rate_limiter,
         suite_name="owl_validations"
     )
-    
+
     pipeline = Pipeline(EntityOrchestrator(auditor))
 
     results = await asyncio.wait_for(pipeline.execute("massive_batch.owl"), timeout=15.0)
-    
+
     assert len(results) == MASSIVE_AMOUNT
     assert results[0].is_successful() is True

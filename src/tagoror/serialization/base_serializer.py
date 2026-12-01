@@ -5,7 +5,7 @@ class BaseSerializer(ABC):
     """
     Abstract base class for serializers that convert OWL individuals and ontologies into specific formats.
     """
-    
+
     @abstractmethod
     def process_ontology(self, ontology: Ontology) -> str:
         pass

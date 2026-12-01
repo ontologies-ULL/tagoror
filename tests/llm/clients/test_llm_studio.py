@@ -68,6 +68,7 @@ async def test_query_uses_shared_telemetry_lifecycle(client_with_telemetry_span)
         {"model": "test-model"},
     )
     span.set_attribute.assert_any_call("llm.temperature", 0.4)
+    span.set_attribute.assert_any_call("llm.individual_name", "Bombones_Suizos")
     span.set_attribute.assert_any_call("llm.tokens_in", 5)
     span.set_attribute.assert_any_call("llm.tokens_out", 8)
 
@@ -157,6 +158,7 @@ def test_readable_span_formatter_includes_ai_response():
         name="local_studio.query",
         attributes={
             "llm.model": "qwen/test-model",
+            "llm.individual_name": "Bombones_Suizos_FiestaInfantil",
             "llm.temperature": 0.3,
             "llm.response.raw": '{"status":"SUCCESS"}',
             "llm.reasoning.raw": "Step 1: checked.",
@@ -168,6 +170,7 @@ def test_readable_span_formatter_includes_ai_response():
     readable = format_readable_span(span)
 
     assert "Model: qwen/test-model" in readable
+    assert "Individual: Bombones_Suizos_FiestaInfantil" in readable
     assert "Temperature: 0.3" in readable
     assert "Original AI output" in readable
     assert "Chain-of-thought reasoning" in readable
