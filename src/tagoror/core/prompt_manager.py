@@ -4,8 +4,8 @@ from pathlib import Path
 class PromptManager:
     _BASE_PROMPT_KEY = "base_generic"
     _TASK_SUITES_KEY = "evaluation_suites"
-    _DEFAULT_PROMPT_FILE: Path = Path(__file__).parent.parent / "config/prompts.yaml" 
-  
+    _DEFAULT_PROMPT_FILE: Path = Path(__file__).parent.parent / "config/prompts.yaml"
+
     def __init__(self, file_path: str = None):
         if file_path is None:
             file_path = str(self._DEFAULT_PROMPT_FILE)
@@ -36,7 +36,7 @@ class PromptManager:
                 few_shot_block += f"### Example {i}\n"
                 few_shot_block += f"**Input:**\n```json\n{ex.get('input', '').strip()}\n```\n\n"
                 few_shot_block += f"**Output:**\n```json\n{ex.get('output', '').strip()}\n```\n\n"
-                
+
         use_cot = task_config.get("enable_self_criticism", default_self_criticism)
         cot_instruction = ""
         if use_cot:
@@ -46,7 +46,7 @@ class PromptManager:
                 "`reasoning` field in your JSON explaining your thought process step-by-step."
             )
         return few_shot_block + formatted_prompt + cot_instruction
-    
+
     def get_suite_config(self, suite_name: str) -> dict:
         """
         Extracts the configuration block. 
@@ -62,16 +62,16 @@ class PromptManager:
         """
         suite_data = self._raw_config.get("evaluation_suites", {}).get(suite_name, {})
         tasks = suite_data.get("tasks", {})
-        
+
         if not tasks:
             raise ValueError(f"CRITICAL: No 'tasks' key found under suite '{suite_name}'. Check YAML indentation.")
-        return tasks 
+        return tasks
 
     def get_assembled_system_prompt(self, base_ontology_text: str, with_base_ontology: bool = True) -> str:
         base_generic = self._raw_config.get("base_generic", {})
         role = base_generic.get("role", "")
         constraints = base_generic.get("constraints", "")
-        
+
         class SafeDict(dict):
             def __missing__(self, key):
                 return "{" + key + "}"
@@ -79,7 +79,7 @@ class PromptManager:
         if with_base_ontology:
             formatted_role = role.format_map(SafeDict({"base_ontology": base_ontology_text}))
         return f"{formatted_role}\n\n## Constraints\n{constraints}"
- 
+
     def get_evaluation_suite(self, suite_name: str = "owl_validations") -> dict:
         """
         Retrieve the evaluation suite by name from the prompts file.

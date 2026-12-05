@@ -18,14 +18,14 @@ class OntologyCache:
         """
         if cls._cache_lock is None:
             cls._cache_lock = asyncio.Lock()
-            
+
         if cls._cached_base_ontology_str is None:
             async with cls._cache_lock:
                 if cls._cached_base_ontology_str is None:
                     cls._cached_base_ontology_str = await asyncio.to_thread(
                         serializer.process_ontology, base_ontology
                     )
-                    
+
         return cls._cached_base_ontology_str
 
     @classmethod
