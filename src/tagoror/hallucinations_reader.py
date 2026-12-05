@@ -3,6 +3,7 @@ from pathlib import Path
 
 DEFAULT_CONFIG = Path(__file__).resolve().parent / "config" / "prompts.yaml"
 
+# TODO: Maybe is useless
 class HallucinationReader:
     def __init__(self, config_file: Path = DEFAULT_CONFIG):
         self.filename: Path = config_file
