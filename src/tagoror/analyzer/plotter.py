@@ -278,7 +278,7 @@ class ResultPlotter:
         return model.split("/")[-1]
 
     def _save(self, fig, filename: str, dir: str | None = None) -> Path:
-        if dir == None:
+        if dir is None:
             dir = ""
         path = self.output_dir / dir / filename
         fig.tight_layout(rect=(0, 0.03, 1, 1))
