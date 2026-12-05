@@ -226,3 +226,6 @@ logs/*
 # result files
 *.result
 results/*
+
+.vscode/*
+.vscode/**/*
