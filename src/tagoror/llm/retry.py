@@ -7,12 +7,13 @@ from .config import BackoffStrategy, RetryPolicyConfig
 from .llm_models import LLMPayload, LLMResponse
 from tagoror.exceptions import TransientNetworkException, LLMParseException
 
+# TODO: DEPRECATED
 class RetryableLLMClient(BaseLLMClient):
     """
     Proxy class that implements the BaseLLMClient interface and adds transparent
     resilience (retries) to any underlying LLM client.
     """
-    
+
     def __init__(self, llm_client: BaseLLMClient, config: RetryPolicyConfig):
         self.llm_client = llm_client
         self.config = config
@@ -34,7 +35,7 @@ class RetryableLLMClient(BaseLLMClient):
                     raise error
                 delay = self._calculate_delay(attempt)
                 await asyncio.sleep(delay)
-                
+
         raise RuntimeError("The retry loop terminated unexpectedly.")
 
     def _calculate_delay(self, attempt: int) -> float:
