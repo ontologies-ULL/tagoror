@@ -1,76 +1,31 @@
 import os
 import re
+import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from dotenv import dotenv_values
 
-from tagoror.exceptions import DotenvDependencyException
+from typing import Self
 
 
 class EnvironmentManager:
     """Loads and exposes the application environment and live-model settings."""
+    _environ: Mapping[str, str]
 
-    def __init__(
-        self,
-        environ: Mapping[str, str] | None = None,
-    ) -> None:
-        self._environ = environ
+    def __init__(self, environ: Mapping[str, str] | None = None) -> None:
+        self._environ = os.environ if environ is None else environ
 
-    def _source(self) -> Mapping[str, str]:
-        return os.environ if self._environ is None else self._environ
+    def load(self, env_file: str | Path = ".env", override: bool = False) -> Self:
+        if not Path(env_file).exists():
+            return self
+        result = dotenv_values(Path(env_file))
+        if override:
+            self._environ = result
+        return self
 
-    def load(
-        self,
-        env_file: str | Path | None = None,
-        override: bool = False,
-    ) -> bool:
-        try:
-            from dotenv import load_dotenv
-        except ModuleNotFoundError as error:
-            raise DotenvDependencyException() from error
-
-        if env_file is not None:
-            return load_dotenv(
-                dotenv_path=Path(env_file),
-                override=override,
-            )
-        return load_dotenv(override=override)
-
-    def get(self, name: str, default: str | None = None) -> str | None:
-        value = self._source().get(name)
-        if value is None:
-            return default
-        value = value.strip()
-        return value or default
-
-    def has(self, name: str) -> bool:
-        return name in self._source()
-
-    def get_float(
-        self,
-        name: str,
-        default: float | None = None,
-    ) -> float | None:
-        raw = self.get(name)
-        if raw is None:
-            return default
-        try:
-            return float(raw)
-        except ValueError:
-            return default
-
-    def get_int(
-        self,
-        name: str,
-        default: int | None = None,
-    ) -> int | None:
-        raw = self.get(name)
-        if raw is None:
-            return default
-        try:
-            return int(raw)
-        except ValueError:
-            return default
+    def get(self, name: str, default: Any | None = None) -> str | float | int | None:
+        return self._environ.get(name, default)
 
     @property
     def gemini_api_key(self) -> str | None:
@@ -79,12 +34,12 @@ class EnvironmentManager:
     @property
     def local_studio_host(self) -> str:
         host = self.get("LOCAL_STUDIO_HOST") or self.get("LOCAL_STUDIO_URL")
-        normalized = (host or "http://127.0.0.1:1234").rstrip("/")
-        if normalized.endswith("/api/v1"):
-            normalized = normalized.removesuffix("/api/v1")
-        elif normalized.endswith("/v1"):
-            normalized = normalized.removesuffix("/v1")
-        return normalized.rstrip("/")
+        normalized = str(host or "http://127.0.0.1:1234").rstrip("/")
+        for suffix in ("/api/v1", "/v1"):
+            if normalized.endswith(suffix):
+                normalized = normalized.removesuffix(suffix)
+                break
+        return normalized
 
     @property
     def local_studio_api_key(self) -> str:
@@ -95,20 +50,29 @@ class EnvironmentManager:
         return self.get("LOCAL_STUDIO_MODEL", "") or ""
 
     @property
-    def local_studio_max_params_b(self) -> float | None:
-        return self.get_float("LOCAL_STUDIO_MAX_PARAMS_B")
+    def local_studio_max_params_b(self) -> str | float | int | None:
+        return self.get("LOCAL_STUDIO_MAX_PARAMS_B")
 
     @property
-    def local_studio_max_size_gb(self) -> float | None:
-        return self.get_float("LOCAL_STUDIO_MAX_SIZE_GB")
+    def local_studio_max_size_gb(self) -> str | float | int | None:
+        return self.get("LOCAL_STUDIO_MAX_SIZE_GB")
 
     @property
-    def local_studio_context_length(self) -> int | None:
-        return self.get_int("LOCAL_STUDIO_CONTEXT_LENGTH")
+    def local_studio_context_length(self) -> str | float | int | None:
+        return self.get("LOCAL_STUDIO_CONTEXT_LENGTH")
 
     @property
-    def local_studio_max_output_tokens(self) -> int | None:
-        return self.get_int("LOCAL_STUDIO_MAX_OUTPUT_TOKENS")
+    def local_studio_max_output_tokens(self) -> str | float | int | None:
+        return self.get("LOCAL_STUDIO_MAX_OUTPUT_TOKENS")
+
+    @staticmethod
+    def _as_float(value: Any) -> float | None:
+        if value is None:
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
 
     @staticmethod
     def model_params_billions(raw_item: Mapping[str, Any] | None) -> float | None:
@@ -124,25 +88,18 @@ class EnvironmentManager:
         raw_item: Mapping[str, Any] | None = None,
     ) -> bool:
         del model_id
-        max_params = self.local_studio_max_params_b
-        if (
-            max_params is not None
-            and isinstance(raw_item, Mapping)
-        ):
+        max_params = self._as_float(self.local_studio_max_params_b)
+        if max_params is not None and isinstance(raw_item, Mapping):
             params = self.model_params_billions(raw_item)
             if params is not None and params > max_params:
                 return False
 
-        max_size_gb = self.local_studio_max_size_gb
-        if (
-            max_size_gb is not None
-            and isinstance(raw_item, Mapping)
-        ):
+        max_size_gb = self._as_float(self.local_studio_max_size_gb)
+        if max_size_gb is not None and isinstance(raw_item, Mapping):
             size_bytes = raw_item.get("size_bytes")
             if isinstance(size_bytes, (int, float)):
                 if size_bytes / 1_000_000_000 > max_size_gb:
                     return False
         return True
-
 
 environment = EnvironmentManager()
