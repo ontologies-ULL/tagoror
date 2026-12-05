@@ -3,12 +3,11 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 from opentelemetry import metrics, trace
-from opentelemetry._logs import get_logger
-from opentelemetry._logs._internal import LogRecord, SeverityNumber
 from opentelemetry.trace import Span, Status, StatusCode
 from pydantic import ValidationError
 
 from tagoror.llm.llm_models import (
+    ExecutionMetrics,
     LLMPayload,
     LLMProviderResult,
     LLMResponse,
@@ -39,7 +38,6 @@ class BaseLLMClient(ABC):
 
         self._tracer = trace.get_tracer("tagoror.llm")
         self._meter = metrics.get_meter("tagoror.llm")
-        self._logger = get_logger("tagoror.llm")
 
         self._request_counter = self._meter.create_counter(
             name="llm.client.requests",
@@ -62,7 +60,7 @@ class BaseLLMClient(ABC):
             unit="USD",
         )
 
-    async def __aenter__(self) -> "BaseLLMClient":
+    async def __aenter__(self) -> BaseLLMClient:
         return self
 
     async def __aexit__(self, exc_type, exc_value, traceback) -> None:
@@ -87,11 +85,8 @@ class BaseLLMClient(ABC):
                 span.set_attribute("llm.task_id", payload.task_id)
             if payload.evaluation_id is not None:
                 span.set_attribute("llm.evaluation_id", payload.evaluation_id)
-            if payload.expected_status is not None:
-                span.set_attribute(
-                    "llm.expected_status",
-                    payload.expected_status.value,
-                )
+            if payload.individual_name is not None:
+                span.set_attribute("llm.individual_name", payload.individual_name)
             span.set_attribute(
                 "llm.message_count",
                 1 + int(payload.system_prompt is not None),
@@ -191,13 +186,12 @@ class BaseLLMClient(ABC):
         span.set_attribute("llm.response.raw", original_content)
         if result.reasoning_content and result.reasoning_content != content:
             span.set_attribute("llm.reasoning.raw", result.reasoning_content)
+        metrics = ExecutionMetrics(duration_ms, cost, total_tokens)
 
         return LLMResponse(
             raw_content=content,
             parsed=result.parsed,
-            tokens_consumed=total_tokens,
-            duration_ms=duration_ms,
-            cost=cost,
+            metrics=metrics
         )
 
     def _handle_error(self, error: Exception, span, error_msg: str):
@@ -208,12 +202,6 @@ class BaseLLMClient(ABC):
         if failed_attempts:
             print(f"[DEBUG FAILED ATTEMPTS]: {failed_attempts[-1]}")
         msg = f"{error_msg} (code={getattr(error, 'code', 'N/A')}): {str(error)}"
-        self._emit_log("ERROR", msg)
         span.set_status(Status(StatusCode.ERROR, msg))
         span.record_exception(error)
         raise error
-
-    def _emit_log(self, level: str, message: str):
-        """Emit a structured OpenTelemetry log record."""
-        severity = SeverityNumber.INFO if level == "INFO" else SeverityNumber.ERROR
-        self._logger.emit(LogRecord(severity_number=severity, body=message))
