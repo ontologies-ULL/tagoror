@@ -1,10 +1,9 @@
 """
 Global pytest configuration for live LLM integration tests.
 """
-import pytest
-from tagoror.environment import environment
+from pathlib import Path
 
-environment.load()
+import pytest
 
 def pytest_addoption(parser):
     parser.addoption(
@@ -13,6 +12,12 @@ def pytest_addoption(parser):
         default=False,
         help="Run real inference against local LLM models defined in .env to benchmark prompts."
     )
+
+def pytest_sessionstart(session):
+    if session.config.getoption("--live-models"):
+        from dotenv import load_dotenv
+
+        load_dotenv(dotenv_path=Path(__file__).resolve().parents[1] / ".env")
 
 def pytest_configure(config):
     config.addinivalue_line(
