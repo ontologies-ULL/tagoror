@@ -1,14 +1,14 @@
 import asyncio
+from contextlib import nullcontext
 import traceback
 
 from opentelemetry import trace
-from opentelemetry.trace import Status, StatusCode
+from opentelemetry.trace import Status, StatusCode, Tracer
 from owlready2 import Thing, Ontology
 from datetime import datetime, timezone
 
 from tagoror.core.audit_models import ExecutionSummary, ExecutionMetrics, TaskOutcome, TaskStatus
 from tagoror.core.audit.auditors.entity_auditor import EntityAuditor 
-from typing import Optional
 
 
 class EntityDispatcher:
@@ -17,11 +17,16 @@ class EntityDispatcher:
     Delegates validation to a ValidationStrategy and critical errors to a ValidationNotifier.
     """
 
-    def __init__(self, strategy: EntityAuditor, semaphore: asyncio.Semaphore = None) -> None:
+    def __init__(self, 
+                 strategy: EntityAuditor, 
+                 semaphore: asyncio.Semaphore | None = None, 
+                 tracer: Tracer | None = None,
+                 sleep_between_tasks: float = 0.0) -> None:
         self.strategy = strategy
-        self._tracer = trace.get_tracer(__name__)
+        self._tracer = tracer if tracer is not None else trace.get_tracer(__file__) 
+        self.sleep_between_tasks = sleep_between_tasks
         # TODO: change this after we have a better way to handle token input limits. 
-        self._semaphore = semaphore or asyncio.Semaphore(2)
+        self._semaphore = semaphore
 
     async def process(self, individuals: list[Thing], base_ontology: Ontology) -> list[ExecutionSummary]:
         """
@@ -65,13 +70,15 @@ class EntityDispatcher:
         isolates the validation of a single entity, capturing any exceptions 
         and returning a fallback ExecutionSummary if needed. 
         """
-        async with self._semaphore:
+        limiter = self._semaphore if self._semaphore is not None else nullcontext()
+        async with limiter:
             with self._tracer.start_as_current_span("validation_orchestrator.process_single") as span:
                 span.set_attribute("entity.individual_id", entity.individual_id)
                 try:
                     result = await self.strategy.run(entity, base_ontology, cache_name=cache_name)
                     span.set_status(Status(StatusCode.OK))
-                    await asyncio.sleep(15.0)
+                    if self.sleep_between_tasks > 0.0:
+                        await asyncio.sleep(self.sleep_between_tasks)
                     return result
 
                 except Exception as error:
