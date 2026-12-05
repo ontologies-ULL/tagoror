@@ -1,13 +1,16 @@
 from collections import Counter
 from tagoror.core.audit_models import TaskOutcome
+from .consensus_resolver import ConsensusResolver
 
-class ConsensusResolver:
+class MajorityVoteResolver(ConsensusResolver):
     """
     Applies Majority Voting (Self-Consistency) to a list of LLM task outcomes.
     It determines the final status by democratic vote and aggregates the findings.
     """
+    def __init__(self):
+        super().__init__()
 
-    def resolve(self, task_id: str, branch_results: list[tuple[TaskOutcome, float]]) -> TaskOutcome:
+    def resolve(self, task_id: str, branch_results: list[tuple[TaskOutcome, float]]) -> list[TaskOutcome] | None:
         """
         Resolves the final outcome of a task based on the majority vote of its branch results.
         Args:
