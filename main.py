@@ -10,7 +10,6 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 from owlready2 import Thing, World
 
@@ -25,7 +24,7 @@ from opentelemetry import trace
 
 from tagoror.core.audit.audit_service import OntologyAuditor
 from tagoror.core.audit.auditors.strategies.llm_auditor import LLMEntityAuditor
-from tagoror.core.audit.auditors.strategies.majority_vote import ConsensusResolver
+from tagoror.core.audit.auditors.strategies.consensus.majority_vote import ConsensusResolver
 from tagoror.core.audit.orchestrator import EntityDispatcher
 from tagoror.core.prompt_manager import PromptManager
 from tagoror.llm.clients.gemini import GeminiClient
@@ -34,7 +33,6 @@ from tagoror.llm.llm_models import ModelProfile
 from tagoror.llm.retry import RetryableLLMClient
 from tagoror.serialization.serializers.turtle_serializer import TurtleSerializer
 from tagoror.telemetry.telemetry_persistence import configure_telemetry_persistence
-from tagoror.hallucinations_reader import HallucinationReader
 
 # =====================================================================
 # 1. VISUAL COMPONENTS & STATE TRACKING (UI & Tracking)
@@ -100,14 +98,14 @@ def run_interactive_menu() -> dict:
     model_name = models[idx]
 
     def_input = "Validate this healthcare ontology strictly."
-    user_input = input(f"\n💭 Contextual Hallucination Prompt (Enter for default):\n> ").strip()
+    user_input = input("\n💭 Contextual Hallucination Prompt (Enter for default):\n> ").strip()
     user_input = user_input or def_input
 
     print("\n" + "-" * 60)
     print("📋 SUMMARY:")
     print(f"  Target: {target_dir} | Rate: {rate_limit}/min | Model: {model_name}")
     print("-" * 60)
-    
+
     if input("Proceed with execution? [Y/n]: ").strip().lower() in ["n", "no"]:
         print("Cancelled by user.")
         sys.exit(0)
@@ -146,22 +144,18 @@ def save_results(ontology_name: str, model_name: str, results: list, out_dir: Pa
 # 3. EXECUTION CORE (Pipeline)
 # =====================================================================
 
-async def run_batch(config: dict, api_key: str | None = None):
+def get_variables(config: dict, api_key) -> tuple:
     api_key = api_key or environment.gemini_api_key
     if not api_key:
-        print("❌ ERROR: api key environment variable is missing in .env")
+        print("ERROR: api key environment variable is missing in .env")
         sys.exit(1)
 
-    target_dir = config["target_dir"]
-    if not target_dir.exists():
-        print(f"❌ ERROR: Target directory '{target_dir}' does not exist.")
-        sys.exit(1)
+    return api_key
 
-    rdf_files = list(target_dir.glob("*.rdf"))
-    if not rdf_files:
-        print(f"⚠️  No .rdf files found in {target_dir}")
-        sys.exit(0)
+async def run_batch(config: dict, api_key: str | None = None):
+    api_key = get_variables(config, api_key)
 
+    # This should be a fabric pattern
     profile = ModelProfile(
         provider=GeminiClient.provider,
         model_name=config["model_name"],
@@ -184,31 +178,32 @@ async def run_batch(config: dict, api_key: str | None = None):
         suite_name="owl_validations",
         model_name=config["model_name"]
     )
-    
+
+    # start the code
     pipeline = OntologyAuditor(orchestrator=EntityDispatcher(strategy=auditor))
     aggregated_results = {}
     results_dir = Path("results")
 
     print(f"\n⚙️  Processing {len(rdf_files)} RDF file(s)...")
     print("-" * 60)
-    
+
     for rdf_file in rdf_files:
         spinner = AsyncSpinner(rdf_file.name)
         spinner.start()
-        
+
         try:
             execution_summaries = await pipeline.execute(str(rdf_file))
-            
+
             file_results_dump = [s.model_dump(mode='json') for s in execution_summaries]
             aggregated_results[rdf_file.name] = file_results_dump
             saved_path = save_results(rdf_file.stem, config["model_name"], file_results_dump, results_dir)
-            
+
             successes = sum(1 for s in execution_summaries if s.is_successful())
             failures = len(execution_summaries) - successes
-            
+
             await spinner.stop()
             print(f"✅ {rdf_file.name} | Passed: {successes} | Failed: {failures} -> {saved_path.name}")
-            
+
         except Exception as e:
             await spinner.stop()
             print(f"🔥 ERROR in {rdf_file.name}: {str(e)}")
@@ -217,7 +212,7 @@ async def run_batch(config: dict, api_key: str | None = None):
     aggregated_path = results_dir / "validation_results_aggregated.json"
     with open(aggregated_path, "w", encoding="utf-8") as f:
         json.dump(aggregated_results, f, indent=4, ensure_ascii=False)
-    
+
     print(f"\n🎉 Execution completed. Check the '{results_dir}' folder.")
     logs_dir = Path(__file__).resolve().parent / "logs"
     report_path = Analyzer(
@@ -241,10 +236,11 @@ def main():
 
     logs_dir = Path(__file__).resolve().parent / "logs"
     report_path = Analyzer(
-        logs_path=logs_dir / "detailed" / "big_one",
+        logs_path=logs_dir / "detailed",
         target_file=logs_dir / "Reports" / "big_one"/ "big_one.json"
     ).generate_report()
     return
+
     project_root = Path(__file__).parent
     patch_owlready2()
     configure_telemetry_persistence(project_root / "logs")
@@ -262,7 +258,7 @@ def main():
                 "user_input": args.user_input,
                 "prompts_path": project_root / "src" / "tagoror" / "config" / "prompts.yaml"
             }
-            
+
         asyncio.run(run_batch(config))
     except KeyboardInterrupt:
         print("\n\n⚠️ Execution cancelled by user.")
