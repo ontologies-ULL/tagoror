@@ -6,7 +6,13 @@ from tagoror.environment import EnvironmentManager
 from tagoror.exceptions import DotenvDependencyException
 
 
-def test_environment_load_uses_typed_live_model_limits():
+def test_default_environment_manager_uses_process_environment(monkeypatch):
+    monkeypatch.setenv("TAGOROR_TEST_VALUE", "configured")
+
+    assert EnvironmentManager().get("TAGOROR_TEST_VALUE") == "configured"
+
+
+def test_environment_get_preserves_live_model_limit_values():
     manager = EnvironmentManager({
         "LOCAL_STUDIO_HOST": "http://localhost:1234/v1/",
         "LOCAL_STUDIO_API_KEY": "test-key",
@@ -19,10 +25,16 @@ def test_environment_load_uses_typed_live_model_limits():
     assert manager.local_studio_host == "http://localhost:1234"
     assert manager.local_studio_api_key == "test-key"
     assert manager.local_studio_target_model == "all"
-    assert manager.local_studio_max_params_b == 35.0
-    assert manager.local_studio_max_size_gb == 20.5
-    assert manager.local_studio_context_length == 32768
+    assert manager.local_studio_max_params_b == "35"
+    assert manager.local_studio_max_size_gb == "20.5"
+    assert manager.local_studio_context_length == "32768"
     assert manager.local_studio_max_output_tokens is None
+    unset_limit = EnvironmentManager({"LOCAL_STUDIO_MAX_PARAMS_B": "None"})
+    assert unset_limit.local_studio_max_params_b == "None"
+    assert unset_limit.model_within_live_limits(
+        "large/model",
+        {"params_string": "70B"},
+    )
 
 
 def test_model_params_billions_parses_metadata():
