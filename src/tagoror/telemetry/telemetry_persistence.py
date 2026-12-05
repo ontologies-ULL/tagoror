@@ -14,10 +14,17 @@ def format_readable_span(span: ReadableSpan) -> str:
     attributes = span.attributes or {}
     model_name = attributes.get("llm.model")
     temperature = attributes.get("llm.temperature")
+    individual_name = (
+        attributes.get("llm.individual_name")
+        or attributes.get("individual_name")
+        or attributes.get("entity.individual_id")
+    )
     output = (
         f"[{span.status.status_code.name}] {status_icon} Span: '{span.name}' "
         f"| Duration: {duration_ms:.2f}ms"
     )
+    if individual_name:
+        output += f" | Individual: {individual_name}"
     if model_name:
         output += f" | Model: {model_name}"
     if temperature is not None:

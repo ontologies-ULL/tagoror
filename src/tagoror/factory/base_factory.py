@@ -15,4 +15,3 @@ class BaseFactoryLLM(ABC):
         tracer: Tracer | None = None,
         ) -> EntityDispatcher:
         pass
-        

@@ -6,7 +6,8 @@ from opentelemetry.trace import StatusCode
 
 from tagoror.core.audit_models import TaskStatus
 from tagoror.llm.clients.gemini import GeminiClient
-from tagoror.llm.llm_models import LLMPayload, ModelProfile, TaskValidationContent
+from tagoror.llm.llm_models import LLMPayload, ModelProfile
+from tagoror.core.audit_models import TaskValidationContent 
 
 
 @pytest.fixture
