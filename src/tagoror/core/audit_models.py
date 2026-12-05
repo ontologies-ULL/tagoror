@@ -3,8 +3,34 @@ Defines data models for validation results, execution metrics, and validation re
 """
 
 from enum import Enum
-from pydantic import BaseModel, ConfigDict
-from typing import Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from tagoror.llm.llm_models import ExecutionMetrics, LLMResponse
+
+class TaskValidationContent(BaseModel):
+    status: TaskStatus = Field(
+        ...,
+        description="State of the validation task, which can be success, failure, skipped, or partial success."
+    )
+    findings: list[str] = Field(
+        default_factory=list,
+        description="List of specific errors found during the validation task."
+    )
+    reasoning: str = Field(
+        ...,
+        description="Step-by-step explanation of the validation process, highlighting any potential hallucinations."
+    )
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def normalize_status(cls, value: str) -> TaskStatus:
+        """Normalize unstructured status inputs into strict TaskStatus enum values."""
+        val = value
+        if isinstance(value, str):
+            val = value.lower().strip()
+        try:
+            return TaskStatus(value)
+        except ValueError:
+            return TaskStatus.SKIPPED
 
 class TaskStatus(Enum):
     """
@@ -14,15 +40,30 @@ class TaskStatus(Enum):
     FAILURE = "failure"
     SKIPPED = "skipped"
     PARTIAL_SUCCESS = "partial_success"
+    ERROR = "system_error" 
+    
+    @classmethod
+    def _missing_(cls, value: object):
+        if not isinstance(value, str):
+            return None
 
-class ExecutionMetrics(BaseModel):
-    """
-    Represents the execution metrics for a validation task, including duration, cost, and tokens consumed.
-    """
-    duration_ms: int
-    cost: float
-    tokens_consumed: int
+        synonyms = {
+            "compliant": cls.SUCCESS,
+            "passed": cls.SUCCESS,
+            "pass": cls.SUCCESS,
+            "ok": cls.SUCCESS,
+            "true": cls.SUCCESS,
 
+            "failed": cls.FAILURE,
+            "non-compliant": cls.FAILURE,
+            "non_compliant": cls.FAILURE,
+            "false": cls.FAILURE,
+            "error": cls.FAILURE,
+
+            "maybe": cls.PARTIAL_SUCCESS,
+            "almost": cls.PARTIAL_SUCCESS,
+        }
+        return synonyms.get(value.lower().strip())
 
 class TaskOutcome(BaseModel):
     """
@@ -32,11 +73,12 @@ class TaskOutcome(BaseModel):
     task_id: str
     status: TaskStatus
     findings: list[str]
-    metrics: Optional[ExecutionMetrics] = None
-    rawResponse: Optional[str] = None
+    temperature: float | None = None
+    metrics: ExecutionMetrics | None = None
+    parsed: LLMResponse | None = None 
+    rawResponse: str | None = None
 
     model_config = ConfigDict(frozen=True)
-
 
 class ExecutionSummary(BaseModel):
     """
@@ -53,7 +95,6 @@ class ExecutionSummary(BaseModel):
 
     def is_successful(self) -> bool:
         return all(result.status == TaskStatus.SUCCESS for result in self.results)
-
 
 class PromptRegistry(BaseModel):
     """
