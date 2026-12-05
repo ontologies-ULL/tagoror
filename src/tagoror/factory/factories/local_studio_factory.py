@@ -1,3 +1,5 @@
+import asyncio
+
 from aiolimiter import AsyncLimiter
 from opentelemetry import trace
 from opentelemetry.trace import Status, StatusCode, Tracer
@@ -73,14 +75,12 @@ class LocalStudioFactory(BaseFactoryLLM):
                 prompt_manager=PromptManager(
                     file_path=str(config["prompts_path"])
                 ),
-                serializer=None,
                 consensus_resolver=None,
-                rate_limiter=AsyncLimiter(
-                    max_rate=config["rate_limit"],
-                    time_period=60,
-                ),
+                rate_limiter=None,
                 user_input=config.get("user_input", ""),
                 suite_name=config.get("suite_name", "owl_validations"),
                 model_name=config.get("model_name", profile.model_name),
             )
-            return EntityDispatcher(strategy=auditor, tracer=active_tracer)
+            concurrency = config.get("concurrency")
+            semaphore = asyncio.Semaphore(concurrency) if concurrency else None
+            return EntityDispatcher(strategy=auditor, tracer=active_tracer, semaphore=semaphore)
