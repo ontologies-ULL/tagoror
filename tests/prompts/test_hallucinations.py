@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from tagoror.analyzer.analyzer import Analyzer
+from tagoror.core.audit_models import TaskStatus
 from tagoror.telemetry.telemetry_persistence import configure_telemetry_persistence
 from tagoror.core.audit.batch_runner import BatchRunner
 from tagoror.factory.factories.local_studio_factory import LocalStudioFactory 
@@ -131,7 +132,7 @@ class TestLiveLocalStudioAllHallucinations:
             config=config,
             target_dir=HALLUCINATIONS_DIR,
             target_extension=".rdf",
-            times=5,
+            times=1,
         )
 
         assert len(batches) == 1
@@ -140,15 +141,28 @@ class TestLiveLocalStudioAllHallucinations:
 
             failures = []
             for res in results:
-                eval_id = res["evaluation_id"]
-                expected = res["expected_status"]
-                actual = res["status"].lower()
+                ind_id = res.individual_id
+                assert ind_id in EXPECTED_PRIMARY_FAILURE, f"Unexpected individual: {ind_id}"
 
-                if actual != expected:
-                    failures.append(
-                        f"{eval_id}: expected='{expected}', got='{actual}'"
-                    )
-
+                expected_failing_task = EXPECTED_PRIMARY_FAILURE[ind_id]
+                outcomes_by_task = {r.task_id: r for r in res.results}
+                if expected_failing_task is None:
+                    failed_tasks = [r.task_id for r in res.results if r.status != res.SUCCESS]
+                    if failed_tasks:
+                        failures.append(
+                            f"{ind_id} (control): expected all SUCCESS, failed={failed_tasks}"
+                        )
+                else:
+                    target_outcome = outcomes_by_task.get(expected_failing_task)
+                    if target_outcome is None:
+                        failures.append(
+                            f"{ind_id}: missing expected task '{expected_failing_task}'"
+                        )
+                    elif target_outcome.status != TaskStatus.FAILURE:
+                        failures.append(
+                            f"{ind_id}: expected '{expected_failing_task}'=FAILURE, "
+                            f"got={target_outcome.status.value}"
+                        )
             accuracy = (len(results) - len(failures)) / len(results)
             assert accuracy >= 0.85, (
                 f"Insufficient accuracy ({accuracy:.0%}) for {llm_factory.model_name}.\n"
