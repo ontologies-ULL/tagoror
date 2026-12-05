@@ -56,6 +56,34 @@ def pytest_generate_tests(metafunc):
 
     metafunc.parametrize("managed_model", parameters)
 
+EXPECTED_PRIMARY_FAILURE: dict[str, str | None] = {
+    # Structural Hallucinations
+    "Maquina_TanqueDeVapor_01": "structural_evaluation",
+    "SoldadoRata_Skreek": "structural_evaluation",
+    "Bastion_ForjadoTormenta_Alpha": "structural_evaluation",
+    "Chocolate_RacionPiedraBruja_X9": "structural_evaluation",
+    # Semantic Hallucinations
+    "Barra_Chocolate_Canibal": "semantic_evaluation",
+    "Chocolate_Rancio_Cloaca": "semantic_evaluation",
+    "SoldadoRata_Queek": "semantic_evaluation",
+    "ForjadoTormenta_De_Cacao": "semantic_evaluation",
+    # Contextual Hallucinations
+    "Bombones_Azyr_FiestaInfantil": "contextual_evaluation",
+    "ForjadoTormenta_Ceremonial_Retirado": "contextual_evaluation",
+    "SoldadoRata_Turista_Vacacional": "contextual_evaluation",
+    "ForjadoTormenta_Atleta_Olimpico": "contextual_evaluation",
+    # Factuality Hallucinations
+    "Racion_Chocolate_Militar": "factuality_evaluation",
+    "SoldadoRata_Snikch": "factuality_evaluation",
+    "ForjadoTormenta_Vandus": "factuality_evaluation",
+    "SoldadoRata_Klaw": "factuality_evaluation",
+    # Valid Control Individuals
+    "Barra_Chocolate_Negro": None,
+    "SoldadoRata_Krit": None,
+    "ForjadoTormenta_Bastian": None,
+    "Racion_Basica_Campana": None,
+}
+
 @pytest.mark.live_llm
 @pytest.mark.asyncio
 class TestLiveLocalStudioAllHallucinations:
