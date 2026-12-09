@@ -156,7 +156,7 @@ class LLMEntityAuditor(EntityAuditor):
 
         branch_results = []
         for temperature in self.temperatures:
-            result = self._run_temperature_branch(
+            result = await self._run_temperature_branch(
                 task_id=task_id,
                 task_config=task_config,
                 context_data=context_data,
