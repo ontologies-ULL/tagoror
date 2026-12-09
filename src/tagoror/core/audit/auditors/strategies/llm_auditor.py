@@ -153,9 +153,10 @@ class LLMEntityAuditor(EntityAuditor):
         raw_prompt = task_config.get("prompt", "")
         if not raw_prompt:
             raise ValueError(f"Task {task_id} is missing a 'prompt'.")
-        
-        tasks = [
-            self._run_temperature_branch(
+
+        branch_results = []
+        for temperature in self.temperatures:
+            result = self._run_temperature_branch(
                 task_id=task_id,
                 task_config=task_config,
                 context_data=context_data,
@@ -165,9 +166,7 @@ class LLMEntityAuditor(EntityAuditor):
                 evaluation_id=evaluation_id,
                 individual_name=individual_name,
             )
-            for temperature in self.temperatures
-        ]
-        branch_results = await asyncio.gather(*tasks)
+            branch_results.append(result) 
 
         outcomes_with_temps = [(res[0], res[1]) for res in branch_results]
         network_responses = [res[2] for res in branch_results]
