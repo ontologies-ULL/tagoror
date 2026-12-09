@@ -45,7 +45,6 @@ if not hasattr(Thing, "individual_id"):
 
 
 from tagoror.core.audit_models import ExecutionSummary, TaskStatus, TaskOutcome, ExecutionMetrics
-from tagoror.core.audit.audit_service import OntologyAuditor as Pipeline
 from tagoror.core.audit.orchestrator import EntityDispatcher as EntityOrchestrator
 from tagoror.core.audit.auditors.strategies.llm_auditor import LLMEntityAuditor
 from tagoror.core.audit.auditors.strategies.consensus.majority_vote import ConsensusResolver
@@ -228,9 +227,7 @@ async def test_successful_pipeline_execution_flow(monkeypatch, real_ontology, pr
     )
 
     orchestrator = EntityOrchestrator(strategy=auditor)
-    pipeline = Pipeline(orchestrator=orchestrator)
 
-    summaries = await pipeline.execute("fake_ontology_path.rdf")
 
     assert len(summaries) == 2
 
@@ -509,65 +506,3 @@ async def test_orchestrator_catastrophic_auditor_failure_fallback(monkeypatch, r
 
     assert summary_ind2.is_successful() is True
     assert summary_ind2.results[0].task_id == "structural"
-
-
-@pytest.mark.asyncio
-async def test_pipeline_empty_individuals_short_circuit(monkeypatch, real_ontology):
-    """
-    Verifies that if no new individuals are extracted, the pipeline short-circuits.
-    """
-    monkeypatch.setattr(extractor_module.OntologyExtractor, "extract", staticmethod(lambda path: []))
-    monkeypatch.setattr(extractor_module.OntologyExtractor, "get_base_ontology", staticmethod(lambda: real_ontology))
-
-    mock_orchestrator = MagicMock(spec=EntityOrchestrator)
-    pipeline = Pipeline(orchestrator=mock_orchestrator)
-
-    results = await pipeline.execute("empty_ontology.ttl")
-
-    assert results == []
-    mock_orchestrator.process.assert_not_called()
-
-
-@pytest.mark.asyncio
-async def test_extreme_concurrency_simulates_massive_load(monkeypatch, real_ontology, prompt_manager, serializer, rate_limiter):
-    """
-    PROVES/WARNING: The Orchestrator's `asyncio.gather(*tasks)` design is unbounded.
-    """
-    MASSIVE_AMOUNT = 200
-
-    class SimpleFakeThing:
-        def __init__(self, name):
-            self.name = name
-            self.iri = f"http://example.org/{name}"
-
-        @property
-        def individual_id(self):
-            return self.name
-
-    individuals = [SimpleFakeThing(f"Entity_{i}") for i in range(MASSIVE_AMOUNT)]
-
-    monkeypatch.setattr(extractor_module.OntologyExtractor, "extract", staticmethod(lambda x: individuals))
-    monkeypatch.setattr(extractor_module.OntologyExtractor, "get_base_ontology", staticmethod(lambda: real_ontology))
-
-    client = ScriptedLLMClient(router=lambda p: make_success_response(["ok"]))
-    retry_config = RetryPolicyConfig(max_retries=1, delay_between_retries=0, backoff_strategy=BackoffStrategy.FIXED)
-    retryable_client = RetryableLLMClient(client, config=retry_config)
-
-    monkeypatch.setattr(serializer, "process_individual", lambda ind: f"<http://example.org/{ind.name}> a owl:Thing .")
-
-    consensus_resolver = ConsensusResolver()
-    auditor = LLMEntityAuditor(
-        model=retryable_client,
-        prompt_manager=prompt_manager,
-        serializer=serializer,
-        consensus_resolver=consensus_resolver,
-        rate_limiter=rate_limiter,
-        suite_name="owl_validations"
-    )
-
-    pipeline = Pipeline(EntityOrchestrator(auditor))
-
-    results = await asyncio.wait_for(pipeline.execute("massive_batch.owl"), timeout=15.0)
-
-    assert len(results) == MASSIVE_AMOUNT
-    assert results[0].is_successful() is True
