@@ -13,9 +13,11 @@ class Analyzer:
 
     def __init__(
         self,
-        logs_path: Path,
+        logs_path: Path | None = None,
         target_file: Path = Path("analysis_results.json"),
     ) -> None:
+        if logs_path is None:
+            logs_path = target_file.parent / "logs" 
         self.logs_path = logs_path
         self.target_file = target_file
         self.records = TelemetryReader.read(logs_path)
