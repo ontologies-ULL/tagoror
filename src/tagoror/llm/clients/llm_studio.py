@@ -87,11 +87,6 @@ class LocalStudioClient(BaseLLMClient):
         if payload.ttl is not None:
             request_kwargs["extra_body"] = {"ttl": payload.ttl}
 
-        print(
-            f"[LM Studio] Sending request to '{self.model_name}'",
-            file=sys.stderr,
-            flush=True,
-        )
         span.set_attribute("llm.ttl_seconds", payload.ttl or 0)
         await self._log_loaded_state("before", span)
 
@@ -166,13 +161,6 @@ class LocalStudioClient(BaseLLMClient):
             content = content.removeprefix("```json").removesuffix("```").strip()
         elif content.startswith("```"):
             content = content.removeprefix("```").removesuffix("```").strip()
-
-        print(
-            f"[LM Studio] Response received from '{self.model_name}' "
-            f"({elapsed}s)",
-            file=sys.stderr,
-            flush=True,
-        )
 
         parsed = payload.response_model.model_validate_json(content)
         return LLMProviderResult(

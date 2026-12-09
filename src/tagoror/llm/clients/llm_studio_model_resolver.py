@@ -34,26 +34,23 @@ class LocalStudioModelResolver:
             return []
 
         configured_model = self._environment.local_studio_target_model
+        requested = None
         if configured_model and configured_model.lower() != "all":
             requested = [
                 model.strip()
                 for model in configured_model.split(",")
                 if model.strip()
             ]
-            print("[Live] Target models: " + ", ".join(requested), flush=True)
-        else:
-            requested = None
-            limits = []
-            max_params = self._environment.local_studio_max_params_b
-            max_size = self._environment.local_studio_max_size_gb
-            if max_params:
-                limits.append(f"max_params={max_params}B")
-            if max_size:
-                limits.append(f"max_size={max_size}GB")
-            target_description = "all eligible models"
-            if limits:
-                target_description += " (" + ", ".join(limits) + ")"
-            print(f"[Live] Target models: {target_description}", flush=True)
+        limits = []
+        max_params = self._environment.local_studio_max_params_b
+        max_size = self._environment.local_studio_max_size_gb
+        if max_params:
+            limits.append(f"max_params={max_params}B")
+        if max_size:
+            limits.append(f"max_size={max_size}GB")
+        target_description = "all eligible models"
+        if limits:
+            target_description += " (" + ", ".join(limits) + ")"
 
         response = httpx.get(
             f"{self._base_host}/api/v1/models",
@@ -81,10 +78,6 @@ class LocalStudioModelResolver:
 
         if discovered:
             discovered = list(dict.fromkeys(discovered))
-            print(
-                f"[Live] {len(discovered)} model(s) selected by the live benchmark",
-                flush=True,
-            )
             return discovered
 
         print("[Live] No eligible models found for the configured limits", flush=True)

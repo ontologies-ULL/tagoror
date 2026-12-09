@@ -4,8 +4,10 @@ from typing import Any
 
 from .base_llm_client import BaseLLMClient
 from .config import BackoffStrategy, RetryPolicyConfig
-from .llm_models import LLMPayload, LLMResponse
+from .llm_models import LLMPayload, LLMProviderResult, LLMResponse
 from tagoror.exceptions import TransientNetworkException, LLMParseException
+
+from opentelemetry.trace import Span
 
 # TODO: DEPRECATED
 class RetryableLLMClient(BaseLLMClient):
@@ -38,6 +40,13 @@ class RetryableLLMClient(BaseLLMClient):
 
         raise RuntimeError("The retry loop terminated unexpectedly.")
 
+    async def _query_provider(
+        self,
+        payload: LLMPayload,
+        span: Span,
+    ) -> LLMProviderResult:
+        return await self.llm_client._query_provider(payload, span)
+    
     def _calculate_delay(self, attempt: int) -> float:
         base = self.config.delay_between_retries
         if self.config.backoff_strategy is BackoffStrategy.FIXED:

@@ -102,28 +102,9 @@ class BaseLLMClient(ABC):
             except Exception as error:
                 self._handle_error(error, span, f"{self.provider_name} API error")
 
-    async def _query_provider(
-        self,
-        payload: LLMPayload,
-        _span: Span,
-    ) -> LLMProviderResult:
-        messages: list[dict[str, str]] = []
-        if payload.system_prompt:
-            messages.append({"role": "system", "content": payload.system_prompt})
-        messages.append({"role": "user", "content": payload.user_prompt})
-
-        kwargs: dict[str, Any] = {
-            "model": self.model_name,
-            "messages": messages,
-            "temperature": payload.temperature,
-            "response_model": payload.response_model,
-            "max_retries": 2,
-            "strict": False,
-        }
-        parsed, raw_response = (
-            await self.client.chat.completions.create_with_completion(**kwargs)
-        )
-        return LLMProviderResult(raw_response=raw_response, parsed=parsed)
+    @abstractmethod
+    async def _query_provider(self, payload: LLMPayload, _span: Span) -> LLMProviderResult:
+        pass 
 
     def _extract_tokens(self, raw_response: Any) -> tuple[int, int]:
         """
@@ -186,7 +167,7 @@ class BaseLLMClient(ABC):
         span.set_attribute("llm.response.raw", original_content)
         if result.reasoning_content and result.reasoning_content != content:
             span.set_attribute("llm.reasoning.raw", result.reasoning_content)
-        metrics = ExecutionMetrics(duration_ms, cost, total_tokens)
+        metrics = ExecutionMetrics(duration_ms=duration_ms, cost=cost, total_tokens=total_tokens)
 
         return LLMResponse(
             raw_content=content,
