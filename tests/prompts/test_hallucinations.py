@@ -127,13 +127,16 @@ class TestLiveLocalStudioAllHallucinations:
             "concurrency": 1,
         }
 
-        batches = await runner.run(
-            factories=[llm_factory],
-            config=config,
-            target_dir=HALLUCINATIONS_DIR,
-            target_extension=".rdf",
-            times=1,
-        )
+        try:
+            batches = await runner.run(
+                factories=[llm_factory],
+                config=config,
+                target_dir=HALLUCINATIONS_DIR,
+                target_extension=".rdf",
+                times=2,
+            )
+        except Exception as err:
+            print(f"[ERROR]: {err}")
 
         assert len(batches) == 1
         for results in batches:
